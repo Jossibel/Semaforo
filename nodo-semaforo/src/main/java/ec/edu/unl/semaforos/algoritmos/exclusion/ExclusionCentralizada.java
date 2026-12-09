@@ -15,22 +15,20 @@ import java.util.function.Supplier;
 
 /**
  * Exclusión mutua con servidor centralizado. El servidor es el coordinador de la zona.
- * Un nodo envía CENT_SOLICITUD; si el tramo está libre el coordinador responde CENT_CONCEDIDO,
- * si no, lo pone en una cola FIFO. Al salir, el nodo envía CENT_LIBERAR y el coordinador
- * le da el permiso al primero de la cola.
+ * 1. El nodo envía CENT_SOLICITUD al coordinador.
+ * 2. Si el tramo está libre, el coordinador responde CENT_CONCEDIDO; si no, pone al nodo en una cola FIFO.
+ * 3. Al salir, el nodo envía CENT_LIBERAR y el coordinador le da el permiso al primero de la cola.
  *
- * Para aguantar fallos:
- * - Mientras el nodo espera, reenvía la solicitud cada reenvioMs al coordinador que conozca en ese
- *   momento. Así, si el coordinador se cae y se elige otro, la solicitud le llega al nuevo.
- * - El coordinador da el permiso por un tiempo máximo (vencimientoMs). Si el nodo no libera
- *   (se cayó o se perdió CENT_LIBERAR), el permiso vence y pasa al siguiente de la cola.
- * - Una solicitud repetida del que ya tiene el permiso se contesta otra vez con CENT_CONCEDIDO.
- * - Cada permiso lleva un número. El nodo recuerda el número del permiso que está usando y libera con él.
- *   Si le llega un CENT_CONCEDIDO repetido de ese mismo permiso mientras está en el tramo, lo ignora
- *   (antes lo devolvía con CENT_LIBERAR y el coordinador dejaba entrar a otro estando él adentro).
- *   El coordinador solo acepta un CENT_LIBERAR que traiga el número del permiso vigente.
- * - Cada solicitud lleva el número de pedido del nodo. Si el que tiene el permiso pide con un pedido nuevo,
- *   es que ya salió (su CENT_LIBERAR se perdió): el coordinador le da un permiso nuevo en vez de repetir el viejo.
+ * Cada vez que un nodo quiere entrar, su solicitud lleva un número de pedido nuevo (1, 2, 3...).
+ * CENT_CONCEDIDO y CENT_LIBERAR llevan ese mismo número, así se sabe a qué pedido pertenecen.
+ *
+ * Fallos:
+ * - Solicitud o permiso perdido: mientras espera, el nodo reenvía la solicitud cada reenvioMs al
+ *   coordinador que conozca en ese momento (si el coordinador cambió, le llega al nuevo).
+ * - Permiso repetido: si llega un CENT_CONCEDIDO del pedido que el nodo ya está usando, lo ignora.
+ *   Si llega uno de un pedido viejo, lo devuelve con CENT_LIBERAR.
+ * - CENT_LIBERAR perdido o nodo caído dentro del tramo: el permiso vence a los vencimientoMs.
+ *   Y si el nodo que tiene el permiso vuelve a pedir con un pedido nuevo, es que ya salió.
  */
 public class ExclusionCentralizada implements ExclusionMutua {
 
@@ -42,18 +40,18 @@ public class ExclusionCentralizada implements ExclusionMutua {
     private final long reenvioMs;
     private final long vencimientoMs;
 
-    // lado cliente
-    private Runnable alEntrar;
-    private boolean esperando = false;
-    private long permisoEnUso = -1;
+    // ---- lado del nodo que pide el tramo ----
     private long miPedido = 0;
+    private boolean esperando = false;
+    private boolean dentro = false;
+    private Runnable alEntrar;
 
-    // lado coordinador
+    // ---- lado del coordinador ----
     private Integer ocupadoPor = null;
-    private long numeroConcesion = 0;
-    private long pedidoDelPermiso = -1;
+    private long pedidoOcupado = 0;
     private final Deque<Integer> cola = new ArrayDeque<>();
-    private final Map<Integer, Long> ultimoPedido = new HashMap<>();
+    // nodo -> número de su último pedido
+    private final Map<Integer, Long> pedidos = new HashMap<>();
 
     public ExclusionCentralizada(int miId, Transporte transporte, Supplier<Integer> coordinador,
                                  ScheduledExecutorService planificador, Consumer<String> registro,
@@ -72,9 +70,11 @@ public class ExclusionCentralizada implements ExclusionMutua {
         return "centralizado";
     }
 
+    // ==================== lado del nodo que pide el tramo ====================
+
     @Override
     public synchronized void solicitar(Runnable alEntrar) {
-        if (esperando) {
+        if (esperando || dentro) {
             return;
         }
         this.alEntrar = alEntrar;
@@ -91,7 +91,8 @@ public class ExclusionCentralizada implements ExclusionMutua {
         if (c == null) {
             registro.accept("Centralizado: no hay coordinador todavía, vuelvo a intentar");
         } else {
-            registro.accept("Centralizado: " + (esReenvio ? "reenvío" : "pido") + " el tramo al coordinador " + c);
+            registro.accept("Centralizado: " + (esReenvio ? "reenvío" : "envío") + " el pedido " + miPedido
+                    + " al coordinador " + c);
             if (c == miId) {
                 atenderSolicitud(miId, miPedido);
             } else {
@@ -103,126 +104,106 @@ public class ExclusionCentralizada implements ExclusionMutua {
 
     @Override
     public synchronized void liberar() {
-        long permiso = permisoEnUso;
-        permisoEnUso = -1;
+        dentro = false;
         Integer c = coordinador.get();
         if (c == null) {
             return;
         }
         if (c == miId) {
-            atenderLiberacion(miId, permiso);
+            atenderLiberacion(miId, miPedido);
         } else {
-            transporte.enviar(c, TipoMensaje.CENT_LIBERAR, Map.of("permiso", permiso));
+            transporte.enviar(c, TipoMensaje.CENT_LIBERAR, Map.of("pedido", miPedido));
         }
     }
+
+    private void recibirPermiso(int deQuien, long pedido) {
+        if (esperando && pedido == miPedido) {
+            esperando = false;
+            dentro = true;
+            Runnable r = alEntrar;
+            alEntrar = null;
+            if (r != null) {
+                planificador.execute(r);
+            }
+        } else if (dentro && pedido == miPedido) {
+            registro.accept("Centralizado: llegó otra vez el permiso del pedido " + pedido + ", lo ignoro");
+        } else {
+            registro.accept("Centralizado: llegó el permiso de un pedido viejo (" + pedido + "), lo devuelvo");
+            if (deQuien == miId) {
+                atenderLiberacion(miId, pedido);
+            } else {
+                transporte.enviar(deQuien, TipoMensaje.CENT_LIBERAR, Map.of("pedido", pedido));
+            }
+        }
+    }
+
+    // ==================== lado del coordinador ====================
 
     @Override
     public synchronized void recibir(Mensaje m) {
         switch (m.tipo()) {
-            case CENT_SOLICITUD -> atenderSolicitud(m.origen(), numero(m, "pedido"));
-            case CENT_LIBERAR -> atenderLiberacion(m.origen(), numeroPermiso(m));
-            case CENT_CONCEDIDO -> {
-                long permiso = numeroPermiso(m);
-                if (permiso == permisoEnUso) {
-                    // copia repetida del permiso que estoy usando: no hago nada
-                    return;
-                }
-                if (esperando && numero(m, "pedido") == miPedido) {
-                    entrar(permiso);
-                } else {
-                    // permiso viejo que llegó tarde: lo devuelvo para no bloquear el tramo
-                    transporte.enviar(m.origen(), TipoMensaje.CENT_LIBERAR, Map.of("permiso", permiso));
-                }
-            }
+            case CENT_SOLICITUD -> atenderSolicitud(m.origen(), m.numero("pedido"));
+            case CENT_LIBERAR -> atenderLiberacion(m.origen(), m.numero("pedido"));
+            case CENT_CONCEDIDO -> recibirPermiso(m.origen(), m.numero("pedido"));
             default -> { }
         }
     }
 
-    // ---------- lado coordinador ----------
-
-    private void atenderSolicitud(int solicitante, long pedido) {
-        ultimoPedido.put(solicitante, pedido);
+    private void atenderSolicitud(int nodo, long pedido) {
+        pedidos.put(nodo, pedido);
         if (ocupadoPor == null) {
-            ocupadoPor = solicitante;
-            conceder(solicitante);
-        } else if (ocupadoPor == solicitante && pedido == pedidoDelPermiso) {
-            // el CENT_CONCEDIDO anterior pudo perderse: lo repito con el mismo número
-            if (solicitante != miId) {
-                transporte.enviar(solicitante, TipoMensaje.CENT_CONCEDIDO,
-                        Map.of("permiso", numeroConcesion, "pedido", pedido));
-            }
-        } else if (ocupadoPor == solicitante) {
-            // pide otra vez con un pedido nuevo: ya salió y su CENT_LIBERAR se perdió
-            registro.accept("Centralizado (coordinador): el nodo " + solicitante
-                    + " pide de nuevo, su permiso anterior queda liberado");
-            conceder(solicitante);
-        } else if (!cola.contains(solicitante)) {
-            cola.addLast(solicitante);
+            conceder(nodo);
+        } else if (ocupadoPor == nodo && pedido == pedidoOcupado) {
+            // solicitud repetida del que ya tiene el permiso: tal vez no le llegó, se lo repito
+            enviarPermiso(nodo, pedido);
+        } else if (ocupadoPor == nodo) {
+            registro.accept("Centralizado (coordinador): el nodo " + nodo + " pide otra vez con un pedido nuevo,"
+                    + " ya salió del tramo");
+            conceder(nodo);
+        } else if (!cola.contains(nodo)) {
+            cola.addLast(nodo);
             registro.accept("Centralizado (coordinador): tramo ocupado por " + ocupadoPor
-                    + ", nodo " + solicitante + " a la cola " + cola);
+                    + ", nodo " + nodo + " a la cola " + cola);
         }
     }
 
-    private void atenderLiberacion(int quien, long permiso) {
-        if (ocupadoPor != null && ocupadoPor == quien) {
-            if (permiso == numeroConcesion) {
-                siguienteDeLaCola();
-            }
-        } else {
-            cola.remove(quien);
-        }
-    }
-
-    private void siguienteDeLaCola() {
-        ocupadoPor = cola.pollFirst();
-        if (ocupadoPor != null) {
-            conceder(ocupadoPor);
-        }
-    }
-
-    private void conceder(int nodo) {
-        long numero = ++numeroConcesion;
-        pedidoDelPermiso = ultimoPedido.getOrDefault(nodo, -1L);
-        registro.accept("Centralizado (coordinador): concedo el tramo al nodo " + nodo);
-        if (nodo == miId) {
-            if (esperando) {
-                entrar(numero);
-            } else {
-                siguienteDeLaCola();
-                return;
-            }
-        } else {
-            transporte.enviar(nodo, TipoMensaje.CENT_CONCEDIDO, Map.of("permiso", numero, "pedido", pedidoDelPermiso));
-        }
-        planificador.schedule(() -> revisarVencimiento(nodo, numero), vencimientoMs, TimeUnit.MILLISECONDS);
-    }
-
-    private synchronized void revisarVencimiento(int nodo, long numero) {
-        if (ocupadoPor != null && ocupadoPor == nodo && numeroConcesion == numero) {
-            registro.accept("Centralizado (coordinador): el permiso del nodo " + nodo + " venció sin CENT_LIBERAR,"
-                    + " paso al siguiente de la cola " + cola);
+    private void atenderLiberacion(int nodo, long pedido) {
+        // solo vale si es del permiso que está vigente; un CENT_LIBERAR viejo o repetido no hace nada
+        if (ocupadoPor != null && ocupadoPor == nodo && pedido == pedidoOcupado) {
             siguienteDeLaCola();
         }
     }
 
-    // ---------- lado cliente ----------
-
-    private void entrar(long permiso) {
-        esperando = false;
-        permisoEnUso = permiso;
-        Runnable r = alEntrar;
-        alEntrar = null;
-        if (r != null) {
-            planificador.execute(r);
+    private void siguienteDeLaCola() {
+        ocupadoPor = null;
+        Integer siguiente = cola.pollFirst();
+        if (siguiente != null) {
+            conceder(siguiente);
         }
     }
 
-    private static long numeroPermiso(Mensaje m) {
-        return numero(m, "permiso");
+    private void conceder(int nodo) {
+        long pedido = pedidos.getOrDefault(nodo, 0L);
+        ocupadoPor = nodo;
+        pedidoOcupado = pedido;
+        registro.accept("Centralizado (coordinador): concedo el tramo al nodo " + nodo + " (pedido " + pedido + ")");
+        enviarPermiso(nodo, pedido);
+        planificador.schedule(() -> revisarVencimiento(nodo, pedido), vencimientoMs, TimeUnit.MILLISECONDS);
     }
 
-    private static long numero(Mensaje m, String campo) {
-        Object n = m.datos() == null ? null : m.datos().get(campo);
-        return n instanceof Number valor ? valor.longValue() : -2;
+    private void enviarPermiso(int nodo, long pedido) {
+        if (nodo == miId) {
+            recibirPermiso(miId, pedido);
+        } else {
+            transporte.enviar(nodo, TipoMensaje.CENT_CONCEDIDO, Map.of("pedido", pedido));
+        }
+    }
+
+    private synchronized void revisarVencimiento(int nodo, long pedido) {
+        if (ocupadoPor != null && ocupadoPor == nodo && pedidoOcupado == pedido) {
+            registro.accept("Centralizado (coordinador): el permiso del nodo " + nodo + " venció sin CENT_LIBERAR,"
+                    + " paso al siguiente de la cola " + cola);
+            siguienteDeLaCola();
+        }
     }
 }

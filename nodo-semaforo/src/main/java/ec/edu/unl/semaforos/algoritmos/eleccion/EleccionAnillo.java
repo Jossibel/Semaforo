@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
-import java.util.stream.Stream;
 
 /**
  * Algoritmo de elección en Anillo.
@@ -47,8 +46,7 @@ public class EleccionAnillo {
                     registro.accept("Anillo: la lista dio la vuelta " + lista + ", gana el nodo " + ganador);
                     anunciar(ganador);
                 } else {
-                    // la lista que llega no se modifica: se arma una nueva con mi id al final
-                    List<Integer> nueva = Stream.concat(lista.stream(), Stream.of(miId)).toList();
+                    List<Integer> nueva = agregarMiId(lista);
                     registro.accept("Anillo: agrego mi id y paso la lista " + nueva);
                     anillo.enviarAlSiguiente(TipoMensaje.ANILLO_ELECCION, Map.of("lista", nueva),
                             () -> anunciar(Collections.max(nueva)));
@@ -65,6 +63,16 @@ public class EleccionAnillo {
             }
             default -> { }
         }
+    }
+
+    /** Arma una lista nueva con los ids que llegaron y mi id al final. */
+    private List<Integer> agregarMiId(List<Integer> lista) {
+        Integer[] ids = new Integer[lista.size() + 1];
+        for (int i = 0; i < lista.size(); i++) {
+            ids[i] = lista.get(i);
+        }
+        ids[lista.size()] = miId;
+        return List.of(ids);
     }
 
     private void anunciar(int ganador) {

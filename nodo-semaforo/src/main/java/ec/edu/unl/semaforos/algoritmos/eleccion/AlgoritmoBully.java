@@ -62,16 +62,19 @@ public class AlgoritmoBully {
         }
         enEleccion = true;
         recibiOk = false;
-        List<Integer> mayores = nodos.stream().filter(id -> id > miId).toList();
-        registro.accept("Bully: inicio elección, envío ELECCION a " + mayores);
-
-        if (mayores.isEmpty()) {
+        boolean hayMayores = false;
+        for (int id : nodos) {
+            if (id > miId) {
+                transporte.enviar(id, TipoMensaje.ELECCION, Map.of());
+                hayMayores = true;
+            }
+        }
+        if (!hayMayores) {
+            registro.accept("Bully: no hay nodos con id mayor que el mío");
             asumirCoordinacion();
             return;
         }
-        for (int id : mayores) {
-            transporte.enviar(id, TipoMensaje.ELECCION, Map.of());
-        }
+        registro.accept("Bully: inicio elección, envié ELECCION a los nodos con id mayor que " + miId);
         programar(esperaOkMs, this::terminoEsperaOk);
     }
 

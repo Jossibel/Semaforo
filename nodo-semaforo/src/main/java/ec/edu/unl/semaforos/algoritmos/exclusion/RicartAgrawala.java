@@ -9,11 +9,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 /**
  * Exclusión mutua de Ricart y Agrawala (sin coordinador).
@@ -23,12 +21,11 @@ import java.util.stream.Collectors;
  *    RA_DIFERIDO para avisar que está vivo.
  * 3. Entra cuando tiene la respuesta de todos. Al salir responde a los que difirió.
  *
- * Para aguantar mensajes perdidos:
- * - Cada respuesta y cada aviso llevan la marca de la solicitud que contestan; una respuesta vieja no
- *   sirve para una solicitud nueva.
- * - Cada cierto tiempo se reenvía la solicitud a los que todavía no respondieron. El que la recibe
- *   repetida contesta lo mismo que la primera vez.
- * - Si un nodo pasa INTENTOS_SIN_SENAL revisiones sin enviar nada, se considera caído.
+ * Fallos:
+ * - Mensaje perdido: cada esperaMs se reenvía la solicitud a los que todavía no respondieron.
+ * - Respuesta vieja: cada respuesta lleva la marca de la solicitud que contesta y solo sirve para esa.
+ * - Nodo caído: si un nodo pasa INTENTOS_SIN_SENAL revisiones sin enviar nada, ya no se lo espera.
+ *   RA_DIFERIDO sirve para eso: el que difiere avisa que está vivo y así no se lo da por caído.
  */
 public class RicartAgrawala implements ExclusionMutua {
 
@@ -95,8 +92,9 @@ public class RicartAgrawala implements ExclusionMutua {
         if (!diferidos.isEmpty()) {
             registro.accept("Ricart-Agrawala: salgo del tramo y respondo a los diferidos " + diferidos.keySet());
         }
-        diferidos.forEach((nodo, marca) ->
-                transporte.enviar(nodo, TipoMensaje.RA_RESPUESTA, Map.of("marca", marca)));
+        for (Map.Entry<Integer, Long> d : diferidos.entrySet()) {
+            transporte.enviar(d.getKey(), TipoMensaje.RA_RESPUESTA, Map.of("marca", d.getValue()));
+        }
         diferidos.clear();
     }
 
@@ -148,20 +146,22 @@ public class RicartAgrawala implements ExclusionMutua {
         if (estado != Estado.BUSCANDO || miMarca != marcaSolicitud) {
             return;
         }
-        Set<Integer> caidos = esperados.entrySet().stream()
-                .filter(e -> e.getValue() >= INTENTOS_SIN_SENAL)
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toSet());
-        if (!caidos.isEmpty()) {
-            registro.accept("Ricart-Agrawala: los nodos " + caidos + " no contestaron nada en "
-                    + INTENTOS_SIN_SENAL + " intentos, los considero caídos");
-            caidos.forEach(esperados::remove);
+        for (int nodo : nodos) {
+            Integer sinSenal = esperados.get(nodo);
+            if (sinSenal == null) {
+                continue; // ya respondió
+            }
+            if (sinSenal >= INTENTOS_SIN_SENAL) {
+                registro.accept("Ricart-Agrawala: el nodo " + nodo + " no contestó nada en "
+                        + INTENTOS_SIN_SENAL + " intentos, lo considero caído");
+                esperados.remove(nodo);
+            } else {
+                esperados.put(nodo, sinSenal + 1);
+                registro.accept("Ricart-Agrawala: reenvío la solicitud " + miMarca + " al nodo " + nodo);
+                transporte.enviar(nodo, TipoMensaje.RA_SOLICITUD, Map.of("marca", miMarca));
+            }
         }
-        esperados.replaceAll((nodo, sinSenal) -> sinSenal + 1);
         if (!esperados.isEmpty()) {
-            registro.accept("Ricart-Agrawala: reenvío la solicitud " + miMarca + " a " + esperados.keySet());
-            esperados.keySet().forEach(n ->
-                    transporte.enviar(n, TipoMensaje.RA_SOLICITUD, Map.of("marca", miMarca)));
             programarRevision(marcaSolicitud);
         }
         revisarSiPuedoEntrar();

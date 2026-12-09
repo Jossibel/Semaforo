@@ -10,15 +10,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Exclusión mutua con anillo de token. El token da vueltas por el anillo lógico.
- * Solo el nodo que tiene el token puede usar el tramo; si no lo necesita, lo pasa al siguiente.
- * Si el sucesor está caído, AnilloLogico lo salta.
- * Si el nodo que tenía el token se cae, el token se pierde: el coordinador lo detecta porque
- * no lo ve pasar en mucho tiempo y genera uno nuevo con un número de generación mayor.
- * El token lleva un número de pase que sube en cada salto. Cada nodo recuerda el pase más alto que vio
- * o envió y descarta un token de una generación vieja, uno con un pase que ya conoce o un segundo token
- * cuando ya tiene uno. Así, si por la pérdida de un ACK se llega a duplicar el token, la copia
- * atrasada se elimina en el siguiente nodo que ya vio pasar la otra.
+ * Exclusión mutua con anillo de token.
+ * 1. El token da vueltas por el anillo lógico. Solo el nodo que lo tiene puede usar el tramo.
+ * 2. Si el nodo no necesita el tramo, se queda el token un momento y lo pasa al siguiente.
+ * 3. Si el sucesor está caído, AnilloLogico lo salta.
+ *
+ * Fallos:
+ * - Token perdido: si el nodo que lo tenía se cae, el coordinador nota que el token no pasa por él
+ *   hace mucho tiempo y crea uno nuevo.
+ * - Token repetido: el token lleva un número de pase que sube en cada salto. Cada nodo recuerda el
+ *   pase más alto que conoce y descarta un token con un pase igual o menor (es una copia vieja).
+ * - Un token nuevo (el inicial o el que reemplaza a uno perdido) empieza con la hora actual en milisegundos
+ *   como pase. Ese número siempre es mayor que el pase de cualquier token anterior.
  */
 public class TokenRing implements ExclusionMutua {
 
@@ -29,14 +32,12 @@ public class TokenRing implements ExclusionMutua {
     private final long retencionMs;
     private final long limiteSinTokenMs;
 
+    private boolean iniciado = false;
     private boolean tengoToken = false;
     private boolean quiero = false;
     private boolean dentro = false;
     private Runnable alEntrar;
-    private long vuelta = 0;
-    private long generacion = 0;
     private long pase = 0;
-    private boolean iniciado = false;
     private long ultimaVezVisto = System.currentTimeMillis();
 
     public TokenRing(int miId, AnilloLogico anillo, ScheduledExecutorService planificador,
@@ -54,15 +55,14 @@ public class TokenRing implements ExclusionMutua {
         return "token";
     }
 
-    /** El primer nodo del anillo crea el token al arrancar. */
+    /** Al arrancar, el primer nodo del anillo crea el token. */
     public synchronized void iniciar() {
         iniciado = true;
         ultimaVezVisto = System.currentTimeMillis();
         if (miId == anillo.primero()) {
             registro.accept("Token Ring: creo el token inicial");
-            generacion = 1;
-            pase = 0;
-            recibirToken(0);
+            pase = System.currentTimeMillis();
+            recibirToken();
         }
     }
 
@@ -87,34 +87,31 @@ public class TokenRing implements ExclusionMutua {
         if (m.tipo() != TipoMensaje.TOKEN) {
             return;
         }
-        long gen = m.numero("generacion");
         long paseRecibido = m.numero("pase");
-        if (gen < generacion || (gen == generacion && (tengoToken || paseRecibido <= pase))) {
-            registro.accept("Token Ring: descarto un token repetido o viejo (generación " + gen + " pase "
-                    + paseRecibido + "; conozco generación " + generacion + " pase " + pase + ")");
+        if (tengoToken || paseRecibido <= pase) {
+            registro.accept("Token Ring: descarto una copia vieja del token (pase " + paseRecibido
+                    + ", yo conozco el pase " + pase + ")");
             return;
         }
-        generacion = gen;
         pase = paseRecibido;
         iniciado = true;
-        recibirToken(m.numero("vuelta"));
+        recibirToken();
     }
 
-    private void recibirToken(long vueltaRecibida) {
+    private void recibirToken() {
         tengoToken = true;
         ultimaVezVisto = System.currentTimeMillis();
-        vuelta = miId == anillo.primero() ? vueltaRecibida + 1 : vueltaRecibida;
         if (quiero) {
             entrar();
         } else {
-            planificador.schedule(this::pasarTokenSiNoLoUso, retencionMs, TimeUnit.MILLISECONDS);
+            planificador.schedule(this::pasarSiNoLoUso, retencionMs, TimeUnit.MILLISECONDS);
         }
     }
 
     private void entrar() {
         quiero = false;
         dentro = true;
-        registro.accept("Token Ring: tengo el token (vuelta " + vuelta + "), entro al tramo");
+        registro.accept("Token Ring: tengo el token (pase " + pase + "), entro al tramo");
         Runnable r = alEntrar;
         alEntrar = null;
         if (r != null) {
@@ -122,7 +119,7 @@ public class TokenRing implements ExclusionMutua {
         }
     }
 
-    private synchronized void pasarTokenSiNoLoUso() {
+    private synchronized void pasarSiNoLoUso() {
         if (tengoToken && !dentro && !quiero) {
             pasarToken();
         }
@@ -134,24 +131,22 @@ public class TokenRing implements ExclusionMutua {
         }
         tengoToken = false;
         pase++;
-        anillo.enviarAlSiguiente(TipoMensaje.TOKEN, Map.of("vuelta", vuelta, "generacion", generacion, "pase", pase),
-                () -> {
-            // nadie más vivo en el anillo: me quedo con el token
-            synchronized (this) {
-                recibirToken(vuelta);
-            }
-        });
+        anillo.enviarAlSiguiente(TipoMensaje.TOKEN, Map.of("pase", pase), this::nadieMasVivo);
     }
 
-    /** Lo llama periódicamente el coordinador para detectar la pérdida del token. */
+    /** Dio la vuelta y ningún otro nodo confirmó: me quedo con el token. */
+    private synchronized void nadieMasVivo() {
+        recibirToken();
+    }
+
+    /** El coordinador lo llama cada 5 s para saber si el token se perdió. */
     public synchronized void revisarPerdida() {
         long sinToken = System.currentTimeMillis() - ultimaVezVisto;
         if (iniciado && !tengoToken && sinToken > limiteSinTokenMs) {
-            generacion++;
-            pase = 0;
-            registro.accept("Token Ring: hace " + sinToken + " ms que el token no pasa por aquí, lo doy por perdido"
-                    + " y genero uno nuevo (generación " + generacion + ")");
-            recibirToken(vuelta);
+            pase = System.currentTimeMillis();
+            registro.accept("Token Ring: el token no pasa por aquí hace " + sinToken
+                    + " ms, lo doy por perdido y creo uno nuevo");
+            recibirToken();
         }
     }
 

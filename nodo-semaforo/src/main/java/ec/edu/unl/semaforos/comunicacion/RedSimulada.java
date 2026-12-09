@@ -53,14 +53,6 @@ public class RedSimulada {
         }
     }
 
-    public int getPerdidaPorcentaje() {
-        return perdidaPorcentaje;
-    }
-
-    public long getRetardoMs() {
-        return retardoMs;
-    }
-
     public synchronized long getPerdidos() {
         return perdidos;
     }

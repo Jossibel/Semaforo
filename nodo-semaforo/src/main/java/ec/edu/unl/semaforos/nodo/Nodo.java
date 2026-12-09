@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Nodo controlador de una intersección. Es un proceso independiente (un contenedor).
  * Recibe los mensajes de RabbitMQ, actualiza el reloj de Lamport y se los pasa al algoritmo que corresponde.
+ * También atiende los COMANDO que envía el monitor y le publica su ESTADO cada segundo, todo por RabbitMQ.
  */
 @Component
 public class Nodo implements ApplicationRunner {
@@ -62,7 +63,8 @@ public class Nodo implements ApplicationRunner {
     private final RicartAgrawala ricart;
     private final TokenRing tokenRing;
     private final GeneralesBizantinos bizantinos;
-    private final CicloSemaforo semaforo = new CicloSemaforo();
+    private final CicloSemaforo semaforo;
+    private volatile Luz luzActual = Luz.ROJO;
 
     // true mientras simulamos que el nodo está caído: no envía ni procesa nada
     private volatile boolean caido = false;
@@ -70,6 +72,8 @@ public class Nodo implements ApplicationRunner {
     private volatile boolean traidor = false;
     private volatile int vehiculos = 0;
     private volatile String enTramo = null;
+    private volatile int perdidaRed = 0;
+    private volatile long retardoRed = 0;
 
     public Nodo(@Value("${nodo.id}") int miId,
                 @Value("${nodo.lista}") String lista,
@@ -87,17 +91,19 @@ public class Nodo implements ApplicationRunner {
         // cada reloj físico arranca desfasado: nodo1 -3 s, nodo2 -1 s, nodo3 +1 s, nodo4 +3 s,
         // y se adelanta o atrasa por segundo: nodo1 -30 ms, nodo2 -10 ms, nodo3 +10 ms, nodo4 +30 ms
         this.relojFisico = new RelojFisico((miId * 2000L) - 5000L, (miId - 2.5) * 20.0);
+        this.semaforo = new CicloSemaforo(nodos.indexOf(miId));
 
         this.bully = new AlgoritmoBully(miId, nodos, transporte, planificador, this::registrar, 2000, 5000, 6000);
-        this.anillo = new AnilloLogico(miId, nodos, transporte, planificador, this::registrar, 1000);
+        this.anillo = new AnilloLogico(miId, nodos, transporte, planificador, this::registrar, 700);
         this.eleccionAnillo = new EleccionAnillo(miId, anillo, bully::establecerCoordinador, this::registrar);
         if ("anillo".equalsIgnoreCase(modoEleccion)) {
             bully.setEleccionAlterna(eleccionAnillo::iniciar);
         }
         this.cristian = new AlgoritmoCristian(transporte, relojFisico, this::registrar);
         this.berkeley = new AlgoritmoBerkeley(miId, transporte, relojFisico, planificador, this::registrar, 2000, 10000);
-        this.centralizado = new ExclusionCentralizada(miId, transporte, bully::getCoordinador, planificador, this::registrar);
-        this.ricart = new RicartAgrawala(miId, nodos, transporte, lamport, planificador, this::registrar, 5000);
+        this.centralizado = new ExclusionCentralizada(miId, transporte, bully::getCoordinador, planificador,
+                this::registrar, 3000, 10000);
+        this.ricart = new RicartAgrawala(miId, nodos, transporte, lamport, planificador, this::registrar, 2000);
         this.tokenRing = new TokenRing(miId, anillo, planificador, this::registrar, 1000, 30000);
         this.bizantinos = new GeneralesBizantinos(miId, nodos, transporte, planificador, this::registrar,
                 () -> traidor, this::aplicarVerde, 3000);
@@ -108,7 +114,9 @@ public class Nodo implements ApplicationRunner {
         log.info("Nodo {} iniciado. Elección por {}, relojes por {}. Reloj físico desfasado {} ms",
                 miId, modoEleccion, modoReloj, relojFisico.diferenciaConReal());
         planificador.scheduleAtFixedRate(() -> seguro(bully::revisarLatido), 5, 2, TimeUnit.SECONDS);
-        planificador.scheduleAtFixedRate(() -> seguro(this::tareaSemaforo), 1, 1, TimeUnit.SECONDS);
+        planificador.scheduleAtFixedRate(() -> seguro(this::tareaSemaforo), 1000, 200, TimeUnit.MILLISECONDS);
+        // el estado se publica también con el nodo caído en la simulación, para que el panel lo muestre
+        planificador.scheduleAtFixedRate(this::publicarEstado, 2, 1, TimeUnit.SECONDS);
         planificador.schedule(() -> seguro(tokenRing::iniciar), 10, TimeUnit.SECONDS);
         planificador.scheduleAtFixedRate(() -> seguro(this::tareasPeriodicas), 20, 5, TimeUnit.SECONDS);
     }
@@ -135,23 +143,30 @@ public class Nodo implements ApplicationRunner {
     }
 
     public void procesar(Mensaje m) {
+        if (m.tipo() == TipoMensaje.COMANDO) {
+            // las órdenes del panel se atienden aunque el nodo esté caído (así se puede recuperar)
+            atenderComando(m);
+            return;
+        }
         if (caido || m.origen() == miId) {
             return;
         }
         long marca = lamport.alRecibir(m.lamport());
-        if (!esRuidoso(m.tipo())) {
+        if (!m.tipo().esFrecuente()) {
             log.info("[L={}] RECIBO {} de nodo {} (marca del emisor L={}) {}", marca, m.tipo(), m.origen(),
                     m.lamport(), m.datos());
         }
         switch (m.tipo()) {
             case ELECCION, OK, COORDINADOR, LATIDO -> bully.recibir(m);
             case ANILLO_ELECCION, ANILLO_COORDINADOR -> {
-                anillo.confirmarRecepcion(m);
-                eleccionAnillo.recibir(m);
+                if (anillo.confirmarRecepcion(m)) {
+                    eleccionAnillo.recibir(m);
+                }
             }
             case TOKEN -> {
-                anillo.confirmarRecepcion(m);
-                tokenRing.recibir(m);
+                if (anillo.confirmarRecepcion(m)) {
+                    tokenRing.recibir(m);
+                }
             }
             case ACK_ANILLO -> anillo.recibirAck(m);
             case RESPUESTA_HORA -> cristian.recibir(m);
@@ -163,7 +178,33 @@ public class Nodo implements ApplicationRunner {
         }
     }
 
-    // ---------- acciones que se disparan desde la API REST ----------
+    /** Órdenes que llegan del monitor por RabbitMQ. Son las mismas acciones que tiene la API REST. */
+    private void atenderComando(Mensaje m) {
+        String accion = String.valueOf(m.datos().get("accion"));
+        log.info("COMANDO del monitor: {} {}", accion, m.datos());
+        try {
+            String resultado = switch (accion) {
+                case "caida" -> { simularCaida(); yield "nodo caído"; }
+                case "recuperar" -> { simularRecuperacion(); yield "nodo recuperado"; }
+                case "traidor" -> cambiarTraidor() ? "ahora es traidor" : "ahora es leal";
+                case "red" -> configurarRed(m.entero("perdida"), m.numero("retardo"));
+                case "cristian" -> { sincronizarCristian(); yield "solicitud de hora enviada"; }
+                case "berkeley" -> sincronizarBerkeley();
+                case "tramo-centralizado" -> usarTramo("centralizado");
+                case "tramo-ricart" -> usarTramo("ricart");
+                case "tramo-token" -> usarTramo("token");
+                case "eleccion-bully" -> { eleccionBully(); yield "elección Bully iniciada"; }
+                case "eleccion-anillo" -> { eleccionAnillo(); yield "elección por Anillo iniciada"; }
+                case "consenso" -> iniciarConsenso();
+                default -> "acción desconocida";
+            };
+            log.info("COMANDO {}: {}", accion, resultado);
+        } catch (Exception e) {
+            log.warn("No se pudo ejecutar el comando {}: {}", accion, e.getMessage());
+        }
+    }
+
+    // ---------- acciones que se disparan desde la API REST o desde un COMANDO ----------
 
     public String usarTramo(String algoritmo) {
         ExclusionMutua em = switch (algoritmo) {
@@ -183,14 +224,17 @@ public class Nodo implements ApplicationRunner {
                 log.error("¡VIOLACIÓN! ya estaba en el tramo con {}", enTramo);
             }
             enTramo = em.nombre();
+            // mientras está en el tramo, la intersección da verde hacia el tramo compartido
+            semaforo.forzarVerde(relojFisico.ahora() + TIEMPO_EN_TRAMO_MS);
             long l = lamport.eventoLocal();
             log.info("[L={}] >>> ENTRO al tramo compartido ({})", l, em.nombre());
-            transporte.difundir(TipoMensaje.SECCION_CRITICA, Map.of("accion", "entra", "algoritmo", em.nombre()));
+            transporte.avisarMonitor(TipoMensaje.SECCION_CRITICA, Map.of("accion", "entra", "algoritmo", em.nombre()));
             planificador.schedule(() -> {
                 long l2 = lamport.eventoLocal();
                 log.info("[L={}] <<< SALGO del tramo compartido ({})", l2, em.nombre());
                 enTramo = null;
-                transporte.difundir(TipoMensaje.SECCION_CRITICA, Map.of("accion", "sale", "algoritmo", em.nombre()));
+                semaforo.quitarVerdeForzado();
+                transporte.avisarMonitor(TipoMensaje.SECCION_CRITICA, Map.of("accion", "sale", "algoritmo", em.nombre()));
                 em.liberar();
             }, TIEMPO_EN_TRAMO_MS, TimeUnit.MILLISECONDS);
         });
@@ -240,6 +284,13 @@ public class Nodo implements ApplicationRunner {
         bully.reiniciar();
     }
 
+    public String configurarRed(int perdidaPorcentaje, long retardoMs) {
+        transporte.configurarRed(perdidaPorcentaje, retardoMs);
+        perdidaRed = perdidaPorcentaje;
+        retardoRed = retardoMs;
+        return "red con " + perdidaPorcentaje + " % de pérdida y " + retardoMs + " ms de retardo";
+    }
+
     public boolean cambiarTraidor() {
         traidor = !traidor;
         log.warn("*** Nodo {} ahora es {} en el consenso ***", miId, traidor ? "TRAIDOR" : "LEAL");
@@ -263,11 +314,16 @@ public class Nodo implements ApplicationRunner {
         e.put("lamport", lamport.valor());
         e.put("relojFisico", HORA.format(Instant.ofEpochMilli(relojFisico.ahora())));
         e.put("desfaseMs", relojFisico.diferenciaConReal());
-        e.put("luz", semaforo.getLuz().name());
+        long ahora = relojFisico.ahora();
+        e.put("luz", luzActual.name());
+        e.put("segundoDelCiclo", semaforo.segundoDelCiclo(ahora));
+        e.put("verdeForzado", semaforo.verdeForzado(ahora));
         e.put("segundosVerde", semaforo.getSegundosVerde());
         e.put("vehiculos", vehiculos);
         e.put("tieneToken", tokenRing.tieneToken());
         e.put("enTramo", enTramo == null ? "no" : enTramo);
+        e.put("perdidaRed", perdidaRed);
+        e.put("retardoRed", retardoRed);
         return e;
     }
 
@@ -282,15 +338,23 @@ public class Nodo implements ApplicationRunner {
         semaforo.setSegundosVerde(segundos);
     }
 
+    /** Cada 200 ms calcula la luz con el reloj físico y avisa si cambió. */
     private void tareaSemaforo() {
-        if (caido) {
-            return;
-        }
-        Luz anterior = semaforo.getLuz();
-        if (semaforo.avanzarUnSegundo()) {
+        Luz nueva = semaforo.luzEn(relojFisico.ahora());
+        if (nueva != luzActual) {
+            Luz anterior = luzActual;
+            luzActual = nueva;
             long marca = lamport.eventoLocal();
-            log.info("[L={}] Intersección {}: {} -> {}", marca, miId, anterior, semaforo.getLuz());
-            transporte.difundir(TipoMensaje.CAMBIO_LUZ, Map.of("luz", semaforo.getLuz().name()));
+            log.info("[L={}] Intersección {}: {} -> {}", marca, miId, anterior, nueva);
+            transporte.difundir(TipoMensaje.CAMBIO_LUZ, Map.of("luz", nueva.name()));
+        }
+    }
+
+    private void publicarEstado() {
+        try {
+            transporte.publicarEstado(estado());
+        } catch (Exception ex) {
+            log.warn("No se pudo publicar el estado: {}", ex.getMessage());
         }
     }
 
@@ -310,10 +374,5 @@ public class Nodo implements ApplicationRunner {
         } catch (Exception ex) {
             log.warn("Error en tarea periódica: {}", ex.getMessage());
         }
-    }
-
-    static boolean esRuidoso(TipoMensaje t) {
-        return t == TipoMensaje.LATIDO || t == TipoMensaje.TOKEN || t == TipoMensaje.ACK_ANILLO
-                || t == TipoMensaje.CAMBIO_LUZ;
     }
 }

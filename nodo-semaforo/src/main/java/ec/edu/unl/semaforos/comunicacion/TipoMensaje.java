@@ -41,5 +41,14 @@ public enum TipoMensaje {
 
     // Avisos para el monitor
     CAMBIO_LUZ,
-    SECCION_CRITICA
+    SECCION_CRITICA,
+    // Estado del nodo que se publica cada segundo para el panel (solo lo recibe el monitor)
+    ESTADO,
+    // Orden que envía el monitor desde el panel (simular caída, pedir el tramo, etc.)
+    COMANDO;
+
+    /** Mensajes que se envían muy seguido y no se escriben en el log para no llenarlo. */
+    public boolean esFrecuente() {
+        return this == LATIDO || this == TOKEN || this == ACK_ANILLO || this == CAMBIO_LUZ || this == ESTADO;
+    }
 }

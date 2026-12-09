@@ -15,8 +15,10 @@ import java.util.function.Consumer;
  * Si el sucesor está caído, AnilloLogico lo salta.
  * Si el nodo que tenía el token se cae, el token se pierde: el coordinador lo detecta porque
  * no lo ve pasar en mucho tiempo y genera uno nuevo con un número de generación mayor.
- * Un nodo que recibe un token de una generación vieja, o un segundo token cuando ya tiene uno,
- * lo descarta para que nunca haya dos tokens dando vueltas.
+ * El token lleva un número de pase que sube en cada salto. Cada nodo recuerda el pase más alto que vio
+ * o envió y descarta un token de una generación vieja, uno con un pase que ya conoce o un segundo token
+ * cuando ya tiene uno. Así, si por la pérdida de un ACK se llega a duplicar el token, la copia
+ * atrasada se elimina en el siguiente nodo que ya vio pasar la otra.
  */
 public class TokenRing implements ExclusionMutua {
 
@@ -33,6 +35,7 @@ public class TokenRing implements ExclusionMutua {
     private Runnable alEntrar;
     private long vuelta = 0;
     private long generacion = 0;
+    private long pase = 0;
     private boolean iniciado = false;
     private long ultimaVezVisto = System.currentTimeMillis();
 
@@ -58,6 +61,7 @@ public class TokenRing implements ExclusionMutua {
         if (miId == anillo.primero()) {
             registro.accept("Token Ring: creo el token inicial");
             generacion = 1;
+            pase = 0;
             recibirToken(0);
         }
     }
@@ -84,12 +88,14 @@ public class TokenRing implements ExclusionMutua {
             return;
         }
         long gen = m.numero("generacion");
-        if (gen < generacion || (gen == generacion && tengoToken)) {
-            registro.accept("Token Ring: descarto un token repetido o viejo (generación " + gen
-                    + ", la actual es " + generacion + ")");
+        long paseRecibido = m.numero("pase");
+        if (gen < generacion || (gen == generacion && (tengoToken || paseRecibido <= pase))) {
+            registro.accept("Token Ring: descarto un token repetido o viejo (generación " + gen + " pase "
+                    + paseRecibido + "; conozco generación " + generacion + " pase " + pase + ")");
             return;
         }
         generacion = gen;
+        pase = paseRecibido;
         iniciado = true;
         recibirToken(m.numero("vuelta"));
     }
@@ -127,7 +133,9 @@ public class TokenRing implements ExclusionMutua {
             return;
         }
         tengoToken = false;
-        anillo.enviarAlSiguiente(TipoMensaje.TOKEN, Map.of("vuelta", vuelta, "generacion", generacion), () -> {
+        pase++;
+        anillo.enviarAlSiguiente(TipoMensaje.TOKEN, Map.of("vuelta", vuelta, "generacion", generacion, "pase", pase),
+                () -> {
             // nadie más vivo en el anillo: me quedo con el token
             synchronized (this) {
                 recibirToken(vuelta);
@@ -140,6 +148,7 @@ public class TokenRing implements ExclusionMutua {
         long sinToken = System.currentTimeMillis() - ultimaVezVisto;
         if (iniciado && !tengoToken && sinToken > limiteSinTokenMs) {
             generacion++;
+            pase = 0;
             registro.accept("Token Ring: hace " + sinToken + " ms que el token no pasa por aquí, lo doy por perdido"
                     + " y genero uno nuevo (generación " + generacion + ")");
             recibirToken(vuelta);

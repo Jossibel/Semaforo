@@ -90,6 +90,8 @@ public class GeneralesBizantinos {
 
     private synchronized void decidir(long ronda) {
         Map<Integer, Integer> recibidos = valores.remove(ronda);
+        // se borran las rondas de hace más de un minuto (por ejemplo, reenvíos que llegaron sin su orden)
+        valores.keySet().removeIf(r -> r < ronda - 60_000);
         if (recibidos == null) {
             return;
         }

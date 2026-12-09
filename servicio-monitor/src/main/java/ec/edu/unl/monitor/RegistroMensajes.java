@@ -10,19 +10,21 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Recibe la copia de todos los mensajes, los guarda en PostgreSQL y deja los últimos 500 en memoria
- * para el panel. También revisa que nunca haya dos nodos a la vez en el tramo compartido.
+ * para el panel. También revisa que nunca haya dos nodos a la vez en el tramo compartido y guarda
+ * el historial del sistema: cambios de coordinador, decisiones del consenso y accesos al tramo.
+ * Los mensajes ESTADO que publica cada nodo no se guardan: solo se recuerda el último de cada nodo.
  */
 @Component
 public class RegistroMensajes {
@@ -38,6 +40,10 @@ public class RegistroMensajes {
     private final Deque<String> alertas = new ConcurrentLinkedDeque<>();
     private final Set<Integer> enTramo = new TreeSet<>();
     private final Map<String, Long> contadorPorTipo = new LinkedHashMap<>();
+    // nodo -> último estado publicado y la hora en que llegó
+    private final Map<Integer, Map<String, Object>> estados = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> horaEstado = new ConcurrentHashMap<>();
+    private Integer ultimoCoordinador = null;
 
     public RegistroMensajes(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -56,6 +62,13 @@ public class RegistroMensajes {
         int destino = ((Number) m.get("destino")).intValue();
         long lamport = ((Number) m.get("lamport")).longValue();
         Object datos = m.get("datos");
+        if ("ESTADO".equals(tipo) && datos instanceof Map<?, ?> d) {
+            Map<String, Object> estado = new LinkedHashMap<>();
+            d.forEach((k, v) -> estado.put(String.valueOf(k), v));
+            estados.put(origen, estado);
+            horaEstado.put(origen, System.currentTimeMillis());
+            return;
+        }
         String datosTexto;
         try {
             datosTexto = mapper.writeValueAsString(datos);
@@ -86,13 +99,40 @@ public class RegistroMensajes {
             log.warn("No se pudo guardar en PostgreSQL: {}", e.getMessage());
         }
 
-        if ("SECCION_CRITICA".equals(tipo) && datos instanceof Map<?, ?> d) {
-            revisarTramo(origen, String.valueOf(d.get("accion")), String.valueOf(d.get("algoritmo")));
+        if (datos instanceof Map<?, ?> d) {
+            switch (tipo) {
+                case "SECCION_CRITICA" ->
+                        revisarTramo(origen, String.valueOf(d.get("accion")), String.valueOf(d.get("algoritmo")));
+                case "COORDINADOR", "ANILLO_COORDINADOR" ->
+                        registrarCoordinador(((Number) d.get("coordinador")).intValue(),
+                                "COORDINADOR".equals(tipo) ? "bully" : "anillo", origen);
+                case "BIZ_DECISION" -> guardar("INSERT INTO decisiones_verde (ronda, nodo, segundos) VALUES (?, ?, ?)",
+                        ((Number) d.get("ronda")).longValue(), origen, ((Number) d.get("valor")).intValue());
+                default -> { }
+            }
+        }
+    }
+
+    /** Solo se guarda cuando el coordinador cambia (el anuncio llega varias veces por elección). */
+    private synchronized void registrarCoordinador(int nodo, String algoritmo, int anunciadoPor) {
+        if (ultimoCoordinador == null || ultimoCoordinador != nodo) {
+            ultimoCoordinador = nodo;
+            guardar("INSERT INTO coordinadores (nodo, algoritmo, anunciado_por) VALUES (?, ?, ?)",
+                    nodo, algoritmo, anunciadoPor);
+        }
+    }
+
+    private void guardar(String sql, Object... valores) {
+        try {
+            jdbc.update(sql, valores);
+        } catch (Exception e) {
+            log.warn("No se pudo guardar en PostgreSQL: {}", e.getMessage());
         }
     }
 
     private synchronized void revisarTramo(int nodo, String accion, String algoritmo) {
         if ("entra".equals(accion)) {
+            guardar("INSERT INTO accesos_tramo (nodo, algoritmo) VALUES (?, ?)", nodo, algoritmo);
             enTramo.add(nodo);
             if (enTramo.size() > 1) {
                 String alerta = LocalTime.now().format(HORA) + " VIOLACIÓN de exclusión mutua (" + algoritmo
@@ -106,22 +146,52 @@ public class RegistroMensajes {
                 }
             }
         } else {
+            guardar("UPDATE accesos_tramo SET salida = NOW() WHERE nodo = ? AND salida IS NULL", nodo);
             enTramo.remove(nodo);
         }
     }
 
-    public List<Map<String, Object>> desde(long id) {
-        List<Map<String, Object>> lista = new ArrayList<>();
-        for (Map<String, Object> f : ultimos) {
-            if ((long) f.get("id") > id) {
-                lista.add(f);
-            }
+    /** Último estado de cada nodo; si no publica hace más de 3,5 s se muestra como que no responde. */
+    public Map<String, Object> estadoDe(int nodo) {
+        Long hora = horaEstado.get(nodo);
+        Map<String, Object> e = new LinkedHashMap<>();
+        if (hora == null || System.currentTimeMillis() - hora > 3500) {
+            e.put("nodo", nodo);
+            e.put("alcanzable", false);
+            return e;
         }
-        return lista;
+        e.putAll(estados.get(nodo));
+        e.put("alcanzable", true);
+        return e;
+    }
+
+    public Map<String, Object> historial() {
+        Map<String, Object> h = new LinkedHashMap<>();
+        h.put("coordinadores", consultar("SELECT to_char(desde, 'HH24:MI:SS') AS hora, nodo, algoritmo, anunciado_por"
+                + " FROM coordinadores ORDER BY id DESC LIMIT 8"));
+        h.put("decisiones", consultar("SELECT to_char(decidido, 'HH24:MI:SS') AS hora, nodo, segundos"
+                + " FROM decisiones_verde ORDER BY id DESC LIMIT 9"));
+        h.put("accesos", consultar("SELECT nodo, algoritmo, to_char(entrada, 'HH24:MI:SS.MS') AS entrada,"
+                + " to_char(salida, 'HH24:MI:SS.MS') AS salida FROM accesos_tramo ORDER BY id DESC LIMIT 8"));
+        return h;
+    }
+
+    private List<Map<String, Object>> consultar(String sql) {
+        try {
+            return jdbc.queryForList(sql);
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    public List<Map<String, Object>> desde(long id) {
+        return ultimos.stream()
+                .filter(f -> (long) f.get("id") > id)
+                .toList();
     }
 
     public List<String> alertas() {
-        return new ArrayList<>(alertas);
+        return List.copyOf(alertas);
     }
 
     public synchronized Set<Integer> nodosEnTramo() {

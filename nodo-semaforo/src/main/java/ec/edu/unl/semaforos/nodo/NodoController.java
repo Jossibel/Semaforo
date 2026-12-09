@@ -3,6 +3,7 @@ package ec.edu.unl.semaforos.nodo;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -39,6 +40,13 @@ public class NodoController {
     public Map<String, Object> traidor() {
         nodo.cambiarTraidor();
         return nodo.estado();
+    }
+
+    /** Problemas de comunicación: /simular/red?perdida=20&retardo=300 (y perdida=0&retardo=0 para volver a normal). */
+    @PostMapping("/simular/red")
+    public Map<String, Object> red(@RequestParam(defaultValue = "0") int perdida,
+                                   @RequestParam(defaultValue = "0") long retardo) {
+        return Map.of("resultado", nodo.configurarRed(perdida, retardo));
     }
 
     // ----- relojes -----

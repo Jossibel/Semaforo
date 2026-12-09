@@ -111,7 +111,6 @@ services:
       DB_USER: semaforos
       DB_PASS: semaforos
       NODOS: "1,2,3,4"
-      URL_NODO: "http://nodo{id}:8080"
     ports:
       - "9080:8080"    # panel de monitoreo
 

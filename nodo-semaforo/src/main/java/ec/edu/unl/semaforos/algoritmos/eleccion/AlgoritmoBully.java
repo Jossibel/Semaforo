@@ -132,6 +132,13 @@ public class AlgoritmoBully {
             case LATIDO -> {
                 if (coordinador != null && m.origen() == coordinador) {
                     ultimoLatido = System.currentTimeMillis();
+                } else if (m.origen() > miId && (coordinador == null || m.origen() > coordinador)) {
+                    // un nodo de id mayor que el coordinador que conozco envía latidos: es el coordinador
+                    // (me perdí su anuncio, por ejemplo porque se perdió en la red)
+                    enEleccion = false;
+                    cancelarTemporizador();
+                    ultimoLatido = System.currentTimeMillis();
+                    cambiarCoordinador(m.origen());
                 }
             }
             default -> { }
@@ -178,6 +185,13 @@ public class AlgoritmoBully {
 
     /** Lo usa la elección por Anillo para dejar registrado el ganador. */
     public synchronized void establecerCoordinador(int nuevo) {
+        if (nuevo < miId) {
+            // anuncio atrasado (por ejemplo de una elección por anillo que terminó mientras yo estaba caído):
+            // estoy vivo y tengo id mayor, así que no lo acepto y empiezo una elección
+            registro.accept("Elección: me anuncian al nodo " + nuevo + " como coordinador, pero mi id es mayor");
+            planificador.execute(eleccionAlterna != null ? eleccionAlterna : this::iniciarEleccion);
+            return;
+        }
         enEleccion = false;
         cancelarTemporizador();
         ultimoLatido = System.currentTimeMillis();

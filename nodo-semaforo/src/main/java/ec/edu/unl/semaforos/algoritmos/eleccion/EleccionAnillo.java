@@ -4,12 +4,12 @@ import ec.edu.unl.semaforos.algoritmos.anillo.AnilloLogico;
 import ec.edu.unl.semaforos.comunicacion.Mensaje;
 import ec.edu.unl.semaforos.comunicacion.TipoMensaje;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.stream.Stream;
 
 /**
  * Algoritmo de elección en Anillo.
@@ -34,7 +34,7 @@ public class EleccionAnillo {
 
     public synchronized void iniciar() {
         registro.accept("Anillo: inicio elección, envío la lista [" + miId + "] al sucesor");
-        List<Integer> lista = new ArrayList<>(List.of(miId));
+        List<Integer> lista = List.of(miId);
         anillo.enviarAlSiguiente(TipoMensaje.ANILLO_ELECCION, Map.of("lista", lista), () -> anunciar(miId));
     }
 
@@ -47,10 +47,11 @@ public class EleccionAnillo {
                     registro.accept("Anillo: la lista dio la vuelta " + lista + ", gana el nodo " + ganador);
                     anunciar(ganador);
                 } else {
-                    lista.add(miId);
-                    registro.accept("Anillo: agrego mi id y paso la lista " + lista);
-                    anillo.enviarAlSiguiente(TipoMensaje.ANILLO_ELECCION, Map.of("lista", lista),
-                            () -> anunciar(Collections.max(lista)));
+                    // la lista que llega no se modifica: se arma una nueva con mi id al final
+                    List<Integer> nueva = Stream.concat(lista.stream(), Stream.of(miId)).toList();
+                    registro.accept("Anillo: agrego mi id y paso la lista " + nueva);
+                    anillo.enviarAlSiguiente(TipoMensaje.ANILLO_ELECCION, Map.of("lista", nueva),
+                            () -> anunciar(Collections.max(nueva)));
                 }
             }
             case ANILLO_COORDINADOR -> {

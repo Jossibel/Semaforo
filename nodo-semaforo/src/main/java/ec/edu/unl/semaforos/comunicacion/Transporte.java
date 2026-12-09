@@ -15,4 +15,20 @@ public interface Transporte {
     /** Mientras está silenciado no sale ningún mensaje (simulación de caída). */
     default void silenciar(boolean silenciado) {
     }
+
+    /** Simula una red con problemas: porcentaje de mensajes que se pierden y retardo promedio. */
+    default void configurarRed(int perdidaPorcentaje, long retardoMs) {
+    }
+
+    /** Publica el estado del nodo para el monitor. No cuenta como evento para Lamport. */
+    default void publicarEstado(Map<String, Object> estado) {
+    }
+
+    /**
+     * Avisa al monitor de algo que debe vigilar (entrada y salida del tramo).
+     * No pasa por la red simulada: la pérdida y el retardo afectan a los algoritmos, no a quien observa.
+     */
+    default void avisarMonitor(TipoMensaje tipo, Map<String, Object> datos) {
+        difundir(tipo, datos);
+    }
 }

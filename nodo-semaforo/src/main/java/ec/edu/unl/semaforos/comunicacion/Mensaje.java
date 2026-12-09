@@ -1,6 +1,5 @@
 package ec.edu.unl.semaforos.comunicacion;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +17,7 @@ public record Mensaje(
 
     public static final int TODOS = 0;
     public static final int SERVIDOR_TIEMPO = 100;
+    public static final int MONITOR = 200;
 
     public long numero(String clave) {
         return ((Number) datos.get(clave)).longValue();
@@ -28,10 +28,8 @@ public record Mensaje(
     }
 
     public List<Integer> listaEnteros(String clave) {
-        List<Integer> lista = new ArrayList<>();
-        for (Object o : (List<?>) datos.get(clave)) {
-            lista.add(((Number) o).intValue());
-        }
-        return lista;
+        return ((List<?>) datos.get(clave)).stream()
+                .map(o -> ((Number) o).intValue())
+                .toList();
     }
 }

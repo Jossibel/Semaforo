@@ -4,10 +4,12 @@ import ec.edu.unl.semaforos.comunicacion.Mensaje;
 import ec.edu.unl.semaforos.comunicacion.TipoMensaje;
 import ec.edu.unl.semaforos.comunicacion.Transporte;
 
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
@@ -16,10 +18,17 @@ import java.util.function.Consumer;
 
 /**
  * Anillo lógico 1 -> 2 -> 3 -> 4 -> 1 que usan el Token Ring y la elección por Anillo.
- * Cada envío al sucesor espera un ACK_ANILLO. Si no llega a tiempo, el sucesor se da por caído
- * y el mensaje se manda al siguiente del anillo.
+ * Cada envío al sucesor espera un ACK_ANILLO. Si no llega, se reintenta al mismo nodo hasta
+ * INTENTOS_POR_NODO veces (el mensaje o el ACK pudieron perderse en la red) y cada reintento espera
+ * más que el anterior; si sigue sin confirmar, el sucesor se da por caído y el mensaje se manda al
+ * siguiente del anillo.
+ * Cada mensaje lleva un idEnvio que no cambia entre reintentos. El ACK devuelve ese idEnvio, así un
+ * ACK que llega tarde todavía sirve, y el que recibe puede descartar los mensajes repetidos.
  */
 public class AnilloLogico {
+
+    private static final int INTENTOS_POR_NODO = 6;
+    private static final int RECORDAR_ENVIOS = 200;
 
     private final int miId;
     private final List<Integer> orden;
@@ -27,13 +36,19 @@ public class AnilloLogico {
     private final ScheduledExecutorService planificador;
     private final Consumer<String> registro;
     private final long esperaAckMs;
-    private final Map<String, Boolean> pendientes = new ConcurrentHashMap<>();
+    private final Set<String> pendientes = ConcurrentHashMap.newKeySet();
+    // últimos idEnvio recibidos, para descartar repetidos
+    private final Set<String> recibidos = Collections.newSetFromMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Boolean> masViejo) {
+            return size() > RECORDAR_ENVIOS;
+        }
+    });
 
     public AnilloLogico(int miId, List<Integer> nodos, Transporte transporte,
                         ScheduledExecutorService planificador, Consumer<String> registro, long esperaAckMs) {
         this.miId = miId;
-        this.orden = new ArrayList<>(nodos);
-        this.orden.sort(Integer::compareTo);
+        this.orden = nodos.stream().sorted().toList();
         this.transporte = transporte;
         this.planificador = planificador;
         this.registro = registro;
@@ -54,38 +69,54 @@ public class AnilloLogico {
      * ejecuta siNadieResponde.
      */
     public void enviarAlSiguiente(TipoMensaje tipo, Map<String, Object> datos, Runnable siNadieResponde) {
-        intentar(tipo, datos, siguiente(miId), siNadieResponde);
+        intentar(tipo, datos, UUID.randomUUID().toString(), siguiente(miId), 1, siNadieResponde);
     }
 
-    private void intentar(TipoMensaje tipo, Map<String, Object> datos, int destino, Runnable siNadieResponde) {
+    private void intentar(TipoMensaje tipo, Map<String, Object> datos, String idEnvio, int destino, int intento,
+                          Runnable siNadieResponde) {
         if (destino == miId) {
             siNadieResponde.run();
             return;
         }
-        String idMsg = UUID.randomUUID().toString();
+        String clave = idEnvio + "@" + destino;
         Map<String, Object> copia = new HashMap<>(datos);
-        copia.put("idMsg", idMsg);
-        pendientes.put(idMsg, true);
+        copia.put("idEnvio", idEnvio);
+        pendientes.add(clave);
         transporte.enviar(destino, tipo, copia);
         planificador.schedule(() -> {
-            if (pendientes.remove(idMsg) != null) {
-                registro.accept("Anillo: el nodo " + destino + " no confirmó " + tipo + ", lo salto y envío al nodo "
-                        + siguiente(destino));
-                intentar(tipo, datos, siguiente(destino), siNadieResponde);
+            if (!pendientes.contains(clave)) {
+                return;
             }
-        }, esperaAckMs, TimeUnit.MILLISECONDS);
+            if (intento < INTENTOS_POR_NODO) {
+                registro.accept("Anillo: el nodo " + destino + " no confirmó " + tipo + ", reintento "
+                        + (intento + 1) + " de " + INTENTOS_POR_NODO);
+                intentar(tipo, datos, idEnvio, destino, intento + 1, siNadieResponde);
+            } else {
+                pendientes.remove(clave);
+                registro.accept("Anillo: el nodo " + destino + " no confirmó " + tipo + " en " + intento
+                        + " intentos, lo salto y envío al nodo " + siguiente(destino));
+                intentar(tipo, datos, idEnvio, siguiente(destino), 1, siNadieResponde);
+            }
+        }, esperaAckMs * Math.min(intento, 3), TimeUnit.MILLISECONDS);
     }
 
-    /** Se llama al recibir TOKEN, ANILLO_ELECCION o ANILLO_COORDINADOR. */
-    public void confirmarRecepcion(Mensaje m) {
-        Object idMsg = m.datos().get("idMsg");
-        if (idMsg != null) {
-            transporte.enviar(m.origen(), TipoMensaje.ACK_ANILLO, Map.of("idMsg", idMsg));
+    /**
+     * Se llama al recibir TOKEN, ANILLO_ELECCION o ANILLO_COORDINADOR. Siempre responde el ACK
+     * y devuelve false si el mensaje es un repetido que ya se procesó.
+     */
+    public boolean confirmarRecepcion(Mensaje m) {
+        Object idEnvio = m.datos().get("idEnvio");
+        if (idEnvio == null) {
+            return true;
+        }
+        transporte.enviar(m.origen(), TipoMensaje.ACK_ANILLO, Map.of("idEnvio", idEnvio));
+        synchronized (recibidos) {
+            return recibidos.add(String.valueOf(idEnvio));
         }
     }
 
     /** Se llama al recibir ACK_ANILLO. */
     public void recibirAck(Mensaje m) {
-        pendientes.remove(String.valueOf(m.datos().get("idMsg")));
+        pendientes.remove(m.datos().get("idEnvio") + "@" + m.origen());
     }
 }

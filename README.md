@@ -36,6 +36,7 @@ En `docker-compose.yml` se cambia el algoritmo que se usa al detectar la caída 
 | `GET /estado` | id, coordinador, Lamport, reloj físico, luz, verde, token |
 | `POST /simular/caida` y `/simular/recuperar` | caída simulada del nodo |
 | `POST /simular/traidor` | cambia entre leal y traidor para el consenso |
+| `POST /simular/red?perdida=30&retardo=400` | red inestable: pierde ese porcentaje de mensajes y los retrasa (0 y 0 para volver a normal) |
 | `POST /reloj/cristian` y `/reloj/berkeley` | sincroniza los relojes (Berkeley solo en el coordinador) |
 | `POST /tramo/centralizado`, `/tramo/ricart`, `/tramo/token` | pide el tramo compartido con ese algoritmo |
 | `POST /eleccion/bully` y `/eleccion/anillo` | inicia una elección |
@@ -44,10 +45,16 @@ En `docker-compose.yml` se cambia el algoritmo que se usa al detectar la caída 
 ## Pruebas
 
 ```
-bash pruebas/prueba-algoritmos.sh     # todos los algoritmos en memoria, solo necesita JDK 21
+bash pruebas/pruebas-junit.sh         # 10 pruebas JUnit con Maven dentro de Docker
+bash pruebas/prueba-algoritmos.sh     # demostración narrada en memoria, solo necesita JDK 21
+bash pruebas/prueba-estres.sh 25      # exclusión mutua con 20 % de mensajes perdidos, solo JDK 21
 bash pruebas/prueba-concurrencia.sh   # con el sistema levantado
-bash pruebas/prueba-fallos.sh         # con el sistema levantado
+bash pruebas/prueba-fallos.sh         # con el sistema levantado: caídas, anillo, bizantinos, red inestable y onda verde
 ```
+
+## Monitor
+
+El monitor no llama a los nodos. Cada nodo publica su `ESTADO` por RabbitMQ cada segundo (clave `monitor.estado`) y los botones del panel salen como mensajes `COMANDO` por el mismo exchange. El historial (coordinadores, decisiones del consenso y accesos al tramo) queda en PostgreSQL.
 
 ## Estructura
 

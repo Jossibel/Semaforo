@@ -1,50 +1,47 @@
 package ec.edu.unl.monitor;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestClient;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 
 /**
- * API que usa el panel (index.html). Consulta el estado de cada nodo por REST y reenvía
- * las acciones de los botones a los nodos.
+ * API que usa el panel (index.html). El monitor no llama a los nodos: el estado de cada nodo llega
+ * por RabbitMQ (mensajes ESTADO) y las acciones de los botones salen por RabbitMQ como mensajes COMANDO.
  */
 @RestController
 public class MonitorController {
 
-    // solo se permiten estas rutas desde el panel
-    private static final Set<String> RUTAS_PERMITIDAS = Set.of(
-            "/simular/caida", "/simular/recuperar", "/simular/traidor",
-            "/reloj/cristian", "/reloj/berkeley",
-            "/tramo/centralizado", "/tramo/ricart", "/tramo/token",
-            "/eleccion/bully", "/eleccion/anillo", "/consenso");
+    public static final int MI_ID = 200;
+
+    // solo se permiten estas acciones desde el panel
+    private static final Set<String> ACCIONES = Set.of(
+            "caida", "recuperar", "traidor", "red",
+            "cristian", "berkeley",
+            "tramo-centralizado", "tramo-ricart", "tramo-token",
+            "eleccion-bully", "eleccion-anillo", "consenso");
 
     private final RegistroMensajes registro;
+    private final RabbitTemplate rabbit;
     private final List<Integer> nodos;
-    private final String urlNodo;
-    private final RestClient http;
+    private final ObjectMapper mapper = new ObjectMapper();
 
-    public MonitorController(RegistroMensajes registro,
-                             @Value("${monitor.nodos}") String nodos,
-                             @Value("${monitor.url-nodo}") String urlNodo) {
+    public MonitorController(RegistroMensajes registro, RabbitTemplate rabbit,
+                             @Value("${monitor.nodos}") String nodos) {
         this.registro = registro;
+        this.rabbit = rabbit;
         this.nodos = Arrays.stream(nodos.split(",")).map(String::trim).map(Integer::parseInt).toList();
-        this.urlNodo = urlNodo;
-        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
-        fabrica.setConnectTimeout(800);
-        fabrica.setReadTimeout(1500);
-        this.http = RestClient.builder().requestFactory(fabrica).build();
     }
 
     @GetMapping("/api/mensajes")
@@ -64,62 +61,40 @@ public class MonitorController {
 
     @GetMapping("/api/nodos")
     public List<Map<String, Object>> estadoNodos() {
-        List<CompletableFuture<Map<String, Object>>> consultas = new ArrayList<>();
-        for (int id : nodos) {
-            consultas.add(CompletableFuture.supplyAsync(() -> consultar(id)));
-        }
-        return consultas.stream().map(CompletableFuture::join).toList();
+        return nodos.stream().map(registro::estadoDe).toList();
     }
 
+    @GetMapping("/api/historial")
+    public Map<String, Object> historial() {
+        return registro.historial();
+    }
+
+    /** nodo = 0 envía la acción a todos los nodos a la vez (prueba de concurrencia). */
     @PostMapping("/api/accion")
-    public Map<String, Object> accion(@RequestParam int nodo, @RequestParam String ruta) {
-        if (!RUTAS_PERMITIDAS.contains(ruta)) {
-            return Map.of("error", "ruta no permitida");
+    public Map<String, Object> accion(@RequestParam int nodo, @RequestParam String accion,
+                                      @RequestParam(defaultValue = "0") int perdida,
+                                      @RequestParam(defaultValue = "0") long retardo) throws Exception {
+        if (!ACCIONES.contains(accion)) {
+            return Map.of("error", "acción no permitida");
         }
-        return enviar(nodo, ruta);
-    }
+        Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("accion", accion);
+        if ("red".equals(accion)) {
+            datos.put("perdida", perdida);
+            datos.put("retardo", retardo);
+        }
+        Map<String, Object> comando = new LinkedHashMap<>();
+        comando.put("tipo", "COMANDO");
+        comando.put("origen", MI_ID);
+        comando.put("destino", nodo);
+        comando.put("lamport", 0);
+        comando.put("datos", datos);
 
-    /** Envía la misma acción a todos los nodos al mismo tiempo (prueba de concurrencia). */
-    @PostMapping("/api/accion-todos")
-    public List<Map<String, Object>> accionTodos(@RequestParam String ruta) {
-        if (!RUTAS_PERMITIDAS.contains(ruta)) {
-            return List.of(Map.of("error", "ruta no permitida"));
-        }
-        List<CompletableFuture<Map<String, Object>>> envios = new ArrayList<>();
-        for (int id : nodos) {
-            envios.add(CompletableFuture.supplyAsync(() -> enviar(id, ruta)));
-        }
-        return envios.stream().map(CompletableFuture::join).toList();
-    }
-
-    private Map<String, Object> consultar(int id) {
-        try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> estado = http.get().uri(url(id) + "/estado").retrieve().body(Map.class);
-            Map<String, Object> e = new LinkedHashMap<>(estado);
-            e.put("alcanzable", true);
-            return e;
-        } catch (Exception ex) {
-            return Map.of("nodo", id, "alcanzable", false);
-        }
-    }
-
-    private Map<String, Object> enviar(int id, String ruta) {
-        try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> r = http.post().uri(url(id) + ruta).retrieve().body(Map.class);
-            Map<String, Object> salida = new LinkedHashMap<>();
-            salida.put("nodo", id);
-            if (r != null) {
-                salida.putAll(r);
-            }
-            return salida;
-        } catch (Exception ex) {
-            return Map.of("nodo", id, "error", "no responde");
-        }
-    }
-
-    private String url(int id) {
-        return urlNodo.replace("{id}", String.valueOf(id));
+        MessageProperties propiedades = new MessageProperties();
+        propiedades.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        propiedades.setContentEncoding("UTF-8");
+        String clave = nodo == 0 ? "todos" : "nodo." + nodo;
+        rabbit.send(MonitorApplication.EXCHANGE, clave, new Message(mapper.writeValueAsBytes(comando), propiedades));
+        return Map.of("resultado", "COMANDO " + accion + " enviado " + (nodo == 0 ? "a todos" : "al nodo " + nodo));
     }
 }

@@ -19,8 +19,6 @@ spring:
 
 monitor:
   nodos: ${NODOS:1,2,3,4}
-  # {id} se reemplaza por el id del nodo
-  url-nodo: ${URL_NODO:http://nodo{id}:8080}
 
 logging:
   pattern:

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor de semáforos</title>
+<style>
+  :root { --fondo:#f4f6f9; --tarjeta:#fff; --texto:#1d2733; --suave:#6b7785; --borde:#dfe4ea; --azul:#1f5fa8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; background:var(--fondo); color:var(--texto); font-size:14px; }
+  header { background:#1d2733; color:#fff; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { font-size:18px; margin:0; }
+  main { padding:16px 20px; max-width:1400px; margin:0 auto; }
+  h2 { font-size:15px; margin:18px 0 8px; }
+  .nodos { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:12px; }
+  .nodo { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:12px; }
+  .nodo.caido { opacity:.55; border-style:dashed; }
+  .nodo.coord { border:2px solid var(--azul); }
+  .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .cab b { font-size:16px; }
+  .semaforo { display:flex; gap:4px; background:#222; padding:4px 6px; border-radius:12px; }
+  .foco { width:14px; height:14px; border-radius:50%; background:#444; }
+  .foco.ROJO.on { background:#e53935; } .foco.AMARILLO.on { background:#fbc02d; } .foco.VERDE.on { background:#43a047; }
+  .etiquetas span { display:inline-block; font-size:11px; padding:2px 6px; border-radius:10px; margin:0 4px 4px 0; background:#e8edf3; }
+  .etiquetas .c { background:var(--azul); color:#fff; } .etiquetas .t { background:#c62828; color:#fff; } .etiquetas .k { background:#6a1b9a; color:#fff; } .etiquetas .s { background:#2e7d32; color:#fff; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin:6px 0 10px; font-size:13px; }
+  dt { color:var(--suave); } dd { margin:0; font-family: Consolas, monospace; }
+  .botones { display:flex; flex-wrap:wrap; gap:4px; }
+  button { font-size:12px; padding:5px 8px; border:1px solid var(--borde); background:#fff; border-radius:5px; cursor:pointer; }
+  button:hover { background:#eef3fa; }
+  button.rojo { color:#c62828; } button.verde { color:#2e7d32; }
+  .barra { background:var(--tarjeta); border:1px solid var(--borde); border-radius:8px; padding:10px 12px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .barra span { color:var(--suave); margin-right:4px; }
+  .alertas { color:#c62828; font-weight:bold; }
+  table { width:100%; border-collapse:collapse; background:var(--tarjeta); font-size:12px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--borde); }
+  th { background:#e8edf3; position:sticky; top:0; }
+  td.datos { font-family:Consolas, monospace; color:var(--suave); word-break:break-all; }
+  .tabla { max-height:420px; overflow:auto; border:1px solid var(--borde); border-radius:8px; }
+  .filtros { display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap; }
+  #resultado { font-family:Consolas, monospace; font-size:12px; color:var(--suave); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monitor de semáforos inteligentes</h1>
+  <div id="resumen">cargando...</div>
+</header>
+<main>
+  <h2>Intersecciones</h2>
+  <div class="nodos" id="nodos"></div>
+
+  <h2>Pruebas con los cuatro nodos a la vez</h2>
+  <div class="barra">
+    <span>Exclusión mutua:</span>
+    <button onclick="todos('/tramo/centralizado')">Centralizado</button>
+    <button onclick="todos('/tramo/ricart')">Ricart y Agrawala</button>
+    <button onclick="todos('/tramo/token')">Token Ring</button>
+    <span style="margin-left:12px">Relojes:</span>
+    <button onclick="todos('/reloj/cristian')">Cristian en todos</button>
+    <span id="resultado"></span>
+  </div>
+  <p class="alertas" id="alertas"></p>
+
+  <h2>Mensajes entre procesos</h2>
+  <div class="filtros">
+    <label>Tipo: <select id="filtro"><option value="">todos</option></select></label>
+    <label><input type="checkbox" id="ocultarRuido" checked> ocultar LATIDO, TOKEN, ACK y CAMBIO_LUZ</label>
+    <label><input type="checkbox" id="pausa"> pausar</label>
+  </div>
+  <div class="tabla">
+    <table>
+      <thead><tr><th>#</th><th>Hora</th><th>Tipo</th><th>Origen</th><th>Destino</th><th>Lamport</th><th>Datos</th></tr></thead>
+      <tbody id="mensajes"></tbody>
+    </table>
+  </div>
+</main>
+<script>
+  const RUIDO = new Set(['LATIDO', 'TOKEN', 'ACK_ANILLO', 'CAMBIO_LUZ']);
+  let ultimoId = 0;
+  let filas = [];
+  const tipos = new Set();
+
+  async function accion(nodo, ruta) {
+    const r = await fetch(`/api/accion?nodo=${nodo}&ruta=${encodeURIComponent(ruta)}`, { method: 'POST' });
+    const j = await r.json();
+    document.getElementById('resultado').textContent = `nodo ${nodo}: ${j.resultado || j.error || 'hecho'}`;
+    cargarNodos();
+  }
+
+  async function todos(ruta) {
+    const r = await fetch(`/api/accion-todos?ruta=${encodeURIComponent(ruta)}`, { method: 'POST' });
+    const j = await r.json();
+    document.getElementById('resultado').textContent = j.map(x => `n${x.nodo}: ${x.resultado || x.error}`).join(' | ');
+  }
+
+  function tarjeta(n) {
+    if (!n.alcanzable) {
+      return `<div class="nodo caido"><div class="cab"><b>Nodo ${n.nodo}</b></div><p>No responde (contenedor detenido)</p></div>`;
+    }
+    const focos = ['ROJO', 'AMARILLO', 'VERDE'].map(l => `<div class="foco ${l} ${n.luz === l ? 'on' : ''}"></div>`).join('');
+    const etiquetas = [
+      n.soyCoordinador ? '<span class="c">coordinador</span>' : '',
+      n.caido ? '<span class="t">caído (simulado)</span>' : '',
+      n.traidor ? '<span class="t">traidor</span>' : '',
+      n.tieneToken ? '<span class="k">tiene el token</span>' : '',
+      n.enTramo !== 'no' ? `<span class="s">en el tramo (${n.enTramo})</span>` : ''
+    ].join('');
+    return `<div class="nodo ${n.soyCoordinador ? 'coord' : ''} ${n.caido ? 'caido' : ''}">
+      <div class="cab"><b>Nodo ${n.nodo}</b><div class="semaforo">${focos}</div></div>
+      <div class="etiquetas">${etiquetas}</div>
+      <dl>
+        <dt>Coordinador</dt><dd>${n.coordinador}</dd>
+        <dt>Lamport</dt><dd>${n.lamport}</dd>
+        <dt>Reloj físico</dt><dd>${n.relojFisico}</dd>
+        <dt>Desfase</dt><dd>${n.desfaseMs} ms</dd>
+        <dt>Verde</dt><dd>${n.segundosVerde} s</dd>
+        <dt>Vehículos</dt><dd>${n.vehiculos}</dd>
+      </dl>
+      <div class="botones">
+        ${n.caido
+          ? `<button class="verde" onclick="accion(${n.nodo},'/simular/recuperar')">Recuperar</button>`
+          : `<button class="rojo" onclick="accion(${n.nodo},'/simular/caida')">Simular caída</button>`}
+        <button onclick="accion(${n.nodo},'/simular/traidor')">${n.traidor ? 'Volver leal' : 'Hacer traidor'}</button>
+        <button onclick="accion(${n.nodo},'/reloj/cristian')">Cristian</button>
+        <button onclick="accion(${n.nodo},'/reloj/berkeley')">Berkeley</button>
+        <button onclick="accion(${n.nodo},'/eleccion/bully')">Elección Bully</button>
+        <button onclick="accion(${n.nodo},'/eleccion/anillo')">Elección Anillo</button>
+        <button onclick="accion(${n.nodo},'/consenso')">Consenso</button>
+      </div>
+    </div>`;
+  }
+
+  async function cargarNodos() {
+    try {
+      const r = await fetch('/api/nodos');
+      const lista = await r.json();
+      document.getElementById('nodos').innerHTML = lista.map(tarjeta).join('');
+    } catch (e) { /* el monitor se está reiniciando */ }
+  }
+
+  async function cargarResumen() {
+    try {
+      const r = await fetch('/api/resumen');
+      const j = await r.json();
+      const total = Object.values(j.porTipo).reduce((a, b) => a + b, 0);
+      document.getElementById('resumen').textContent =
+        `mensajes vistos: ${total} · guardados en PostgreSQL: ${j.guardadosEnBD} · en el tramo: [${j.enTramo.join(', ')}]`;
+      document.getElementById('alertas').innerHTML = j.alertas.slice(0, 5).join('<br>');
+    } catch (e) { }
+  }
+
+  async function cargarMensajes() {
+    if (document.getElementById('pausa').checked) return;
+    try {
+      const r = await fetch('/api/mensajes?desde=' + ultimoId);
+      const nuevos = await r.json();
+      if (nuevos.length) {
+        ultimoId = nuevos[nuevos.length - 1].id;
+        filas = filas.concat(nuevos).slice(-400);
+        nuevos.forEach(m => {
+          if (!tipos.has(m.tipo)) {
+            tipos.add(m.tipo);
+            const o = document.createElement('option');
+            o.value = o.textContent = m.tipo;
+            document.getElementById('filtro').appendChild(o);
+          }
+        });
+      }
+      pintarMensajes();
+    } catch (e) { }
+  }
+
+  function pintarMensajes() {
+    const filtro = document.getElementById('filtro').value;
+    const ocultar = document.getElementById('ocultarRuido').checked;
+    const visibles = filas.filter(m => (!filtro || m.tipo === filtro) && (!ocultar || filtro || !RUIDO.has(m.tipo)));
+    document.getElementById('mensajes').innerHTML = visibles.slice(-200).reverse().map(m =>
+      `<tr><td>${m.id}</td><td>${m.hora}</td><td>${m.tipo}</td><td>${m.origen}</td><td>${m.destino}</td><td>${m.lamport}</td><td class="datos">${m.datos}</td></tr>`
+    ).join('');
+  }
+
+  document.getElementById('filtro').onchange = pintarMensajes;
+  document.getElementById('ocultarRuido').onchange = pintarMensajes;
+  cargarNodos(); cargarResumen(); cargarMensajes();
+  setInterval(cargarNodos, 1500);
+  setInterval(cargarResumen, 2000);
+  setInterval(cargarMensajes, 1000);
+</script>
+</body>
+</html>

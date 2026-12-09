@@ -1,53 +1,53 @@
 anahi@anahi:~/Escritorio/Semaforo$ bash pruebas/prueba-fallos.sh
 === Estado inicial ===
-"puerto": 9081, no responde
-"puerto": 9082, no responde
-"puerto": 9083, no responde
-"puerto": 9084, no responde
+"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-202 "luz":"VERDE" "segundoDelCiclo":1 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":-63 "luz":"ROJO" "segundoDelCiclo":21 "segundosVerde":10 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":79 "luz":"ROJO" "segundoDelCiclo":16 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":224 "luz":"AMARILLO" "segundoDelCiclo":11 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
 
 === 1. Detengo el contenedor nodo4 (coordinador) ===
 nodo4
 esperando 15 s a que los demás detecten la caída y elijan...
-"nodo":1 "caido":false "traidor":false "coordinador":3 "desfaseMs":-3420 "luz":"VERDE" "segundoDelCiclo":7 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":false "coordinador":3 "desfaseMs":-1128 "luz":"VERDE" "segundoDelCiclo":4 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":3 "caido":false "traidor":false "coordinador":3 "desfaseMs":1137 "luz":"VERDE" "segundoDelCiclo":2 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":1 "caido":false "traidor":false "coordinador":3 "desfaseMs":-702 "luz":"ROJO" "segundoDelCiclo":17 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":3 "desfaseMs":-229 "luz":"AMARILLO" "segundoDelCiclo":12 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":3 "desfaseMs":245 "luz":"VERDE" "segundoDelCiclo":8 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
 "puerto": 9084, no responde
 
 === 2. Vuelve el nodo4 ===
 nodo4
 esperando 40 s a que arranque Spring Boot y gane la elección...
-"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-4632 "luz":"ROJO" "segundoDelCiclo":21 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":-1531 "luz":"ROJO" "segundoDelCiclo":19 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":1540 "luz":"ROJO" "segundoDelCiclo":17 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":4159 "luz":"ROJO" "segundoDelCiclo":15 "segundosVerde":10 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-509 "luz":"VERDE" "segundoDelCiclo":18 "segundosVerde":27 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":208 "luz":"VERDE" "segundoDelCiclo":14 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":921 "luz":"VERDE" "segundoDelCiclo":10 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":1641 "luz":"VERDE" "segundoDelCiclo":6 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
 
 === 3. Elección por Anillo con el nodo4 caído (simulado) ===
-{"nodo":4,"caido":true,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":210,"relojFisico":"14:43:50.511","desfaseMs":4160,"luz":"ROJO","segundoDelCiclo":15,"verdeForzado":false,"segundosVerde":10,"vehiculos":45,"tieneToken":true,"enTramo":"no","perdidaRed":0,"retardoRed":0}
+{"nodo":4,"caido":true,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":493,"relojFisico":"15:42:15.071","desfaseMs":1642,"luz":"VERDE","segundoDelCiclo":6,"verdeForzado":false,"segundosVerde":27,"vehiculos":34,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
 {"resultado":"elección por Anillo iniciada"}
 esperando 15 s (el nodo3 reintenta 6 veces con el nodo4 antes de saltarlo)...
-"nodo":1 "caido":false "traidor":false "coordinador":3 "desfaseMs":-5326 "luz":"ROJO" "segundoDelCiclo":19 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":false "coordinador":3 "desfaseMs":-1763 "luz":"ROJO" "segundoDelCiclo":17 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":3 "caido":false "traidor":false "coordinador":3 "desfaseMs":1771 "luz":"VERDE" "segundoDelCiclo":6 "segundosVerde":40 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":4 "caido":true "traidor":false "coordinador":4 "desfaseMs":4851 "luz":"ROJO" "segundoDelCiclo":14 "segundosVerde":10 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":211,"relojFisico":"14:44:14.261","desfaseMs":4851,"luz":"ROJO","segundoDelCiclo":14,"verdeForzado":false,"segundosVerde":10,"vehiculos":41,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
+"nodo":1 "caido":false "traidor":false "coordinador":3 "desfaseMs":-1203 "luz":"ROJO" "segundoDelCiclo":41 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":3 "desfaseMs":-23 "luz":"ROJO" "segundoDelCiclo":37 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":3 "desfaseMs":1152 "luz":"ROJO" "segundoDelCiclo":33 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":4 "caido":true "traidor":false "coordinador":4 "desfaseMs":2333 "luz":"VERDE" "segundoDelCiclo":29 "segundosVerde":27 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":494,"relojFisico":"15:42:38.839","desfaseMs":2334,"luz":"VERDE","segundoDelCiclo":29,"verdeForzado":false,"segundosVerde":27,"vehiculos":29,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
 
 === 4a. Consenso con el nodo2 traidor ===
-{"nodo":2,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":332,"relojFisico":"14:44:15.568","desfaseMs":-1853,"luz":"VERDE","segundoDelCiclo":15,"verdeForzado":false,"segundosVerde":40,"vehiculos":79,"tieneToken":true,"enTramo":"no","perdidaRed":0,"retardoRed":0}
-{"resultado":"consenso iniciado con propuesta de 29 s"}
-"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-247 "luz":"ROJO" "segundoDelCiclo":38 "segundosVerde":29 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":true "coordinador":4 "desfaseMs":-161 "luz":"ROJO" "segundoDelCiclo":33 "segundosVerde":29 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":-71 "luz":"VERDE" "segundoDelCiclo":28 "segundosVerde":29 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":17 "luz":"VERDE" "segundoDelCiclo":23 "segundosVerde":29 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-{"nodo":2,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":377,"relojFisico":"14:44:22.317","desfaseMs":-162,"luz":"ROJO","segundoDelCiclo":33,"verdeForzado":false,"segundosVerde":29,"vehiculos":80,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
+{"nodo":2,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":617,"relojFisico":"15:42:44.417","desfaseMs":-104,"luz":"VERDE","segundoDelCiclo":3,"verdeForzado":false,"segundosVerde":27,"vehiculos":7,"tieneToken":true,"enTramo":"no","perdidaRed":0,"retardoRed":0}
+{"resultado":"consenso iniciado con propuesta de 24 s"}
+"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":436 "luz":"VERDE" "segundoDelCiclo":19 "segundosVerde":24 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":true "coordinador":4 "desfaseMs":521 "luz":"VERDE" "segundoDelCiclo":15 "segundosVerde":24 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":608 "luz":"VERDE" "segundoDelCiclo":10 "segundosVerde":24 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":694 "luz":"VERDE" "segundoDelCiclo":5 "segundosVerde":24 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+{"nodo":2,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":658,"relojFisico":"15:42:50.112","desfaseMs":521,"luz":"VERDE","segundoDelCiclo":15,"verdeForzado":false,"segundosVerde":24,"vehiculos":11,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
 
 === 4b. Consenso con el comandante (nodo4) traidor ===
-{"nodo":4,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":370,"relojFisico":"14:44:22.505","desfaseMs":18,"luz":"VERDE","segundoDelCiclo":23,"verdeForzado":false,"segundosVerde":29,"vehiculos":37,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
-{"resultado":"consenso iniciado con propuesta de 28 s"}
-"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-399 "luz":"VERDE" "segundoDelCiclo":11 "segundosVerde":41 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":-212 "luz":"VERDE" "segundoDelCiclo":6 "segundosVerde":41 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":-20 "luz":"VERDE" "segundoDelCiclo":1 "segundosVerde":41 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":4 "caido":false "traidor":true "coordinador":4 "desfaseMs":169 "luz":"VERDE" "segundoDelCiclo":23 "segundosVerde":28 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":419,"relojFisico":"14:44:27.709","desfaseMs":169,"luz":"VERDE","segundoDelCiclo":23,"verdeForzado":false,"segundosVerde":28,"vehiculos":33,"tieneToken":true,"enTramo":"no","perdidaRed":0,"retardoRed":0}
+{"nodo":4,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":651,"relojFisico":"15:42:50.294","desfaseMs":695,"luz":"VERDE","segundoDelCiclo":5,"verdeForzado":false,"segundosVerde":24,"vehiculos":31,"tieneToken":false,"enTramo":"no","perdidaRed":0,"retardoRed":0}
+{"resultado":"consenso iniciado con propuesta de 25 s"}
+"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":284 "luz":"VERDE" "segundoDelCiclo":4 "segundosVerde":20 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":470 "luz":"ROJO" "segundoDelCiclo":0 "segundosVerde":20 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":659 "luz":"ROJO" "segundoDelCiclo":30 "segundosVerde":20 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":4 "caido":false "traidor":true "coordinador":4 "desfaseMs":846 "luz":"VERDE" "segundoDelCiclo":0 "segundosVerde":25 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":690,"relojFisico":"15:42:55.503","desfaseMs":846,"luz":"VERDE","segundoDelCiclo":0,"verdeForzado":false,"segundosVerde":25,"vehiculos":28,"tieneToken":true,"enTramo":"no","perdidaRed":0,"retardoRed":0}
 
 === 5. Red inestable en los nodos 2 y 3 (30 % de pérdida, 400 ms de retardo) ===
 {"resultado":"red con 30 % de pérdida y 400 ms de retardo"}
@@ -58,19 +58,19 @@ esperando 40 s...
 esperando 40 s...
 --- token: los 4 nodos piden el tramo a la vez ---
 esperando 40 s...
-"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-477 "luz":"VERDE" "segundoDelCiclo":3 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":-152 "luz":"ROJO" "segundoDelCiclo":46 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":30 "retardoRed":400 
-"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":79 "luz":"ROJO" "segundoDelCiclo":41 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":30 "retardoRed":400 
-"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":98 "luz":"ROJO" "segundoDelCiclo":36 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":204 "luz":"VERDE" "segundoDelCiclo":18 "segundosVerde":23 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":500 "luz":"VERDE" "segundoDelCiclo":14 "segundosVerde":23 "tieneToken":false "enTramo":"no" "perdidaRed":30 "retardoRed":400 
+"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":782 "luz":"VERDE" "segundoDelCiclo":9 "segundosVerde":23 "tieneToken":true "enTramo":"no" "perdidaRed":30 "retardoRed":400 
+"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":776 "luz":"VERDE" "segundoDelCiclo":4 "segundosVerde":23 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
 --- Alertas del monitor (debe estar vacío: nunca hubo dos nodos en el tramo) ---
 "alertas":[]
 {"resultado":"red con 0 % de pérdida y 0 ms de retardo"}
 {"resultado":"red con 0 % de pérdida y 0 ms de retardo"}
 
 === 6. Onda verde después de sincronizar con Cristian ===
-"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-61 "luz":"VERDE" "segundoDelCiclo":5 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":-21 "luz":"VERDE" "segundoDelCiclo":0 "segundosVerde":33 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":20 "luz":"ROJO" "segundoDelCiclo":43 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
-"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":62 "luz":"ROJO" "segundoDelCiclo":38 "segundosVerde":33 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":1 "caido":false "traidor":false "coordinador":4 "desfaseMs":-45 "luz":"VERDE" "segundoDelCiclo":20 "segundosVerde":23 "tieneToken":true "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":2 "caido":false "traidor":false "coordinador":4 "desfaseMs":9 "luz":"VERDE" "segundoDelCiclo":15 "segundosVerde":23 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":3 "caido":false "traidor":false "coordinador":4 "desfaseMs":43 "luz":"VERDE" "segundoDelCiclo":10 "segundosVerde":23 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
+"nodo":4 "caido":false "traidor":false "coordinador":4 "desfaseMs":78 "luz":"VERDE" "segundoDelCiclo":6 "segundosVerde":23 "tieneToken":false "enTramo":"no" "perdidaRed":0 "retardoRed":0 
 Con los relojes sincronizados, segundoDelCiclo de cada nodo va 5 s detrás del anterior.
 Revisa en docker compose logs las líneas 'Bizantinos: valores recibidos', 'Anillo:' y 'RED:'.

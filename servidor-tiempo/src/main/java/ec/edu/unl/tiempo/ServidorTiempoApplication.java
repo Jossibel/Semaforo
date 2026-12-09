@@ -2,8 +2,6 @@ package ec.edu.unl.tiempo;
 
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.Queue;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -11,6 +9,8 @@ import org.springframework.context.annotation.Bean;
 /**
  * Servidor de tiempo del algoritmo de Cristian. Su cola "cola.tiempo" recibe lo que se envía
  * con la clave "nodo.100". La respuesta la arma ReceptorHora.
+ * No usa el convertidor JSON de Spring porque ese convertidor busca la clase Mensaje del nodo,
+ * que no existe en este proyecto. El JSON se lee y se escribe a mano con ObjectMapper.
  */
 @SpringBootApplication
 public class ServidorTiempoApplication {
@@ -35,10 +35,5 @@ public class ServidorTiempoApplication {
     @Bean
     public org.springframework.amqp.core.TopicExchange exchangeSemaforos() {
         return new org.springframework.amqp.core.TopicExchange(EXCHANGE, true, false);
-    }
-
-    @Bean
-    public MessageConverter convertidorJson() {
-        return new Jackson2JsonMessageConverter();
     }
 }

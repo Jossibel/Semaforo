@@ -9,4 +9,6 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/servicio-monitor-0.1.0.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-Dstdout.encoding=UTF-8", "-jar", "app.jar"]
+# sun.net.inetaddr.ttl y http.keepAlive: si un nodo se reinicia y Docker le da otra IP,
+# el monitor vuelve a buscar su dirección en vez de seguir usando la vieja
+ENTRYPOINT ["java", "-Dstdout.encoding=UTF-8", "-Dsun.net.inetaddr.ttl=5", "-Dhttp.keepAlive=false", "-jar", "app.jar"]

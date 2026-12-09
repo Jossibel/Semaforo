@@ -17,7 +17,7 @@ Integrantes: Jossibel Pérez, Jorge Luzuriaga y Emilio Jaramillo.
 
 ## Cómo ejecutarlo
 
-Se necesita Docker Desktop.
+Se necesita Docker con Docker Compose. La instalación completa, la configuración y los problemas comunes están en `docs/Manual_Tecnico_Semaforos_Inteligentes.docx`.
 
 ```
 docker compose up --build
@@ -59,5 +59,12 @@ servidor-tiempo/
 servicio-monitor/     incluye el panel en src/main/resources/static/index.html
 simulador-sensores/
 pruebas/
-docs/                 documentos de avance y diagramas (diagramas-semaforos.drawio)
+docs/                 documento técnico, manual técnico, avances, diagramas (draw.io) y evidencias
 ```
+
+## Documentación
+
+- `docs/Documento_Tecnico_Semaforos_Inteligentes.docx`: problema, arquitectura, algoritmos, pruebas y evidencias.
+- `docs/Manual_Tecnico_Semaforos_Inteligentes.docx`: instalación, configuración, API REST, pruebas y guía para la demostración.
+- `docs/diagramas/diagramas-semaforos.drawio`: arquitectura, colas de RabbitMQ y secuencias de Bully, Ricart y Agrawala, Token Ring y bizantinos (se abre en app.diagrams.net).
+- `docs/evidencias/`: capturas de las pruebas en Docker.

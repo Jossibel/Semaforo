@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
@@ -54,6 +55,9 @@ public class ReceptorHora {
         respuesta.put("lamport", marca);
         respuesta.put("datos", Map.of("hora", hora));
         log.info("[L={}] Cristian: el nodo {} pide la hora, respondo {}", marca, origen, hora);
-        rabbit.convertAndSend(EXCHANGE, "nodo." + origen, respuesta);
+        MessageProperties propiedades = new MessageProperties();
+        propiedades.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        propiedades.setContentEncoding("UTF-8");
+        rabbit.send(EXCHANGE, "nodo." + origen, new Message(mapper.writeValueAsBytes(respuesta), propiedades));
     }
 }

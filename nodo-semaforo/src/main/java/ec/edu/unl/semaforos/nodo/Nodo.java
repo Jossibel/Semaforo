@@ -85,8 +85,8 @@ public class Nodo implements ApplicationRunner {
         List<Integer> nodos = Arrays.stream(lista.split(",")).map(String::trim).map(Integer::parseInt).toList();
 
         // cada reloj físico arranca desfasado: nodo1 -3 s, nodo2 -1 s, nodo3 +1 s, nodo4 +3 s,
-        // y se adelanta o atrasa unos milisegundos por segundo
-        this.relojFisico = new RelojFisico((miId * 2000L) - 5000L, (miId - 2) * 15.0);
+        // y se adelanta o atrasa por segundo: nodo1 -30 ms, nodo2 -10 ms, nodo3 +10 ms, nodo4 +30 ms
+        this.relojFisico = new RelojFisico((miId * 2000L) - 5000L, (miId - 2.5) * 20.0);
 
         this.bully = new AlgoritmoBully(miId, nodos, transporte, planificador, this::registrar, 2000, 5000, 6000);
         this.anillo = new AnilloLogico(miId, nodos, transporte, planificador, this::registrar, 1000);

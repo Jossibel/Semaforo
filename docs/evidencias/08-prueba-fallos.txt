@@ -1,0 +1,58 @@
+anahi@anahi:~/Escritorio/semaforos-distribuidos$ bash pruebas/prueba-fallos.sh
+docker compose logs nodo1 nodo2 nodo3 | grep "Anillo:" | tail -15
+=== Estado inicial ===
+{"nodo":1,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5404,"relojFisico":"10:14:13.983","desfaseMs":97723,"luz":"VERDE","segundosVerde":21,"vehiculos":58,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5407,"relojFisico":"10:14:14.128","desfaseMs":97860,"luz":"VERDE","segundosVerde":21,"vehiculos":18,"tieneToken":false,"enTramo":"no"}
+{"nodo":3,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5410,"relojFisico":"10:14:14.273","desfaseMs":97997,"luz":"VERDE","segundosVerde":21,"vehiculos":47,"tieneToken":false,"enTramo":"no"}
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5409,"relojFisico":"10:14:14.418","desfaseMs":98135,"luz":"VERDE","segundosVerde":21,"vehiculos":33,"tieneToken":true,"enTramo":"no"}
+=== 1. Detengo el contenedor nodo4 (coordinador) ===
+nodo4
+esperando 15 s a que los demás detecten la caída y elijan...
+{"nodo":1,"caido":false,"traidor":false,"coordinador":3,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5477,"relojFisico":"10:14:29.551","desfaseMs":97486,"luz":"VERDE","segundosVerde":21,"vehiculos":47,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":false,"coordinador":3,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5478,"relojFisico":"10:14:29.933","desfaseMs":97860,"luz":"ROJO","segundosVerde":21,"vehiculos":14,"tieneToken":false,"enTramo":"no"}
+{"nodo":3,"caido":false,"traidor":false,"coordinador":3,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5478,"relojFisico":"10:14:30.315","desfaseMs":98234,"luz":"ROJO","segundosVerde":21,"vehiculos":49,"tieneToken":false,"enTramo":"no"}
+{"puerto": 9084, "estado": "no responde"}
+
+=== 2. Vuelve el nodo4 ===
+nodo4
+esperando 40 s a que arranque Spring Boot y gane la elección...
+{"nodo":1,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5669,"relojFisico":"10:15:09.677","desfaseMs":97342,"luz":"VERDE","segundosVerde":34,"vehiculos":46,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5672,"relojFisico":"10:15:10.203","desfaseMs":97861,"luz":"VERDE","segundosVerde":34,"vehiculos":19,"tieneToken":false,"enTramo":"no"}
+{"nodo":3,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5675,"relojFisico":"10:15:10.728","desfaseMs":98378,"luz":"VERDE","segundosVerde":34,"vehiculos":62,"tieneToken":false,"enTramo":"no"}
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5674,"relojFisico":"10:15:11.256","desfaseMs":98898,"luz":"VERDE","segundosVerde":34,"vehiculos":25,"tieneToken":true,"enTramo":"no"}
+=== 3. Elección por Anillo con el nodo4 caído (simulado) ===
+{"nodo":4,"caido":true,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5674,"relojFisico":"10:15:11.265","desfaseMs":98898,"luz":"VERDE","segundosVerde":34,"vehiculos":25,"tieneToken":true,"enTramo":"no"}
+{"resultado":"elección por Anillo iniciada"}
+{"nodo":1,"caido":false,"traidor":false,"coordinador":3,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5709,"relojFisico":"10:15:23.521","desfaseMs":97131,"luz":"VERDE","segundosVerde":34,"vehiculos":43,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":false,"coordinador":3,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5709,"relojFisico":"10:15:24.259","desfaseMs":97861,"luz":"VERDE","segundosVerde":34,"vehiculos":20,"tieneToken":false,"enTramo":"no"}
+{"nodo":3,"caido":false,"traidor":false,"coordinador":3,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5708,"relojFisico":"10:15:24.996","desfaseMs":98589,"luz":"VERDE","segundosVerde":34,"vehiculos":65,"tieneToken":false,"enTramo":"no"}
+{"nodo":4,"caido":true,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5674,"relojFisico":"10:15:25.735","desfaseMs":99319,"luz":"VERDE","segundosVerde":34,"vehiculos":26,"tieneToken":false,"enTramo":"no"}
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5675,"relojFisico":"10:15:25.745","desfaseMs":99320,"luz":"VERDE","segundosVerde":34,"vehiculos":26,"tieneToken":false,"enTramo":"no"}
+=== 4a. Consenso con el nodo2 traidor ===
+{"nodo":2,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5745,"relojFisico":"10:15:32.296","desfaseMs":97861,"luz":"VERDE","segundosVerde":34,"vehiculos":19,"tieneToken":true,"enTramo":"no"}
+{"resultado":"consenso iniciado con propuesta de 25 s"}
+{"nodo":1,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5782,"relojFisico":"10:15:37.664","desfaseMs":98205,"luz":"VERDE","segundosVerde":25,"vehiculos":42,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5785,"relojFisico":"10:15:37.754","desfaseMs":98285,"luz":"VERDE","segundosVerde":25,"vehiculos":22,"tieneToken":false,"enTramo":"no"}
+{"nodo":3,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5784,"relojFisico":"10:15:37.841","desfaseMs":98363,"luz":"VERDE","segundosVerde":25,"vehiculos":65,"tieneToken":true,"enTramo":"no"}
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5779,"relojFisico":"10:15:37.926","desfaseMs":98440,"luz":"ROJO","segundosVerde":25,"vehiculos":26,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5785,"relojFisico":"10:15:37.779","desfaseMs":98285,"luz":"VERDE","segundosVerde":25,"vehiculos":22,"tieneToken":false,"enTramo":"no"}
+=== 4b. Consenso con el comandante (nodo4) traidor ===
+{"nodo":4,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5779,"relojFisico":"10:15:37.944","desfaseMs":98441,"luz":"ROJO","segundosVerde":25,"vehiculos":26,"tieneToken":false,"enTramo":"no"}
+{"resultado":"consenso iniciado con propuesta de 23 s"}
+{"nodo":1,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5820,"relojFisico":"10:15:42.652","desfaseMs":98129,"luz":"AMARILLO","segundosVerde":20,"vehiculos":38,"tieneToken":false,"enTramo":"no"}
+{"nodo":2,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5820,"relojFisico":"10:15:42.815","desfaseMs":98285,"luz":"AMARILLO","segundosVerde":20,"vehiculos":22,"tieneToken":false,"enTramo":"no"}
+{"nodo":3,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":false,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5824,"relojFisico":"10:15:42.980","desfaseMs":98439,"luz":"AMARILLO","segundosVerde":20,"vehiculos":64,"tieneToken":false,"enTramo":"no"}
+{"nodo":4,"caido":false,"traidor":true,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5823,"relojFisico":"10:15:43.141","desfaseMs":98592,"luz":"ROJO","segundosVerde":23,"vehiculos":28,"tieneToken":true,"enTramo":"no"}
+{"nodo":4,"caido":false,"traidor":false,"coordinador":4,"soyCoordinador":true,"modoEleccion":"bully","modoReloj":"berkeley","lamport":5823,"relojFisico":"10:15:43.151","desfaseMs":98593,"luz":"ROJO","segundosVerde":23,"vehiculos":28,"tieneToken":true,"enTramo":"no"}
+Revisa en docker compose logs las líneas 'Bizantinos: valores recibidos' de cada nodo.
+nodo3  | 15:12:40.659 INFO  [L=5425] Anillo: el nodo 4 no confirmó TOKEN, lo salto y envío al nodo 1
+nodo3  | 15:12:44.664 INFO  [L=5449] Anillo: el nodo 4 no confirmó TOKEN, lo salto y envío al nodo 1
+nodo3  | 15:12:48.671 INFO  [L=5462] Anillo: el nodo 4 no confirmó TOKEN, lo salto y envío al nodo 1
+nodo3  | 15:12:52.676 INFO  [L=5478] Anillo: el nodo 4 no confirmó TOKEN, lo salto y envío al nodo 1
+nodo3  | 15:13:40.382 INFO  [L=5690] Anillo: agrego mi id y paso la lista [1, 2, 3]
+nodo3  | 15:13:41.384 INFO  [L=5691] Anillo: el nodo 4 no confirmó ANILLO_ELECCION, lo salto y envío al nodo 1
+nodo3  | 15:13:42.395 INFO  [L=5702] Anillo: el nodo 4 no confirmó ANILLO_COORDINADOR, lo salto y envío al nodo 1
+nodo1  | 15:13:40.377 INFO  [L=5684] Anillo: inicio elección, envío la lista [1] al sucesor
+nodo1  | 15:13:41.388 INFO  [L=5694] Anillo: la lista dio la vuelta [1, 2, 3], gana el nodo 3
+nodo2  | 15:13:40.380 INFO  [L=5687] Anillo: agrego mi id y paso la lista [1, 2]
+anahi@anahi:~/Escritorio/semaforos-distribuidos$ 

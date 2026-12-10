@@ -1,0 +1,25 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: servicio-monitor
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    port: 5672
+    username: ${RABBIT_USER:admin}
+    password: ${RABBIT_PASS:admin}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/semaforos}
+    username: ${DB_USER:semaforos}
+    password: ${DB_PASS:semaforos}
+  sql:
+    init:
+      mode: always
+
+monitor:
+  nodos: ${NODOS:1,2,3,4}
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level %msg%n"

@@ -1,0 +1,128 @@
+x-nodo: &nodo
+  build: ./nodo-semaforo
+  image: semaforos/nodo-semaforo:0.2.0
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+  environment: &nodo-env
+    RABBIT_HOST: rabbitmq
+    RABBIT_USER: admin
+    RABBIT_PASS: admin
+    NODOS: "1,2,3,4"
+    # bully | anillo
+    MODO_ELECCION: bully
+    # berkeley | cristian
+    MODO_RELOJ: berkeley
+
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    # AMQP (5672) y MQTT (1883) solo se usan dentro de la red de Docker,
+    # por eso no se publican y no chocan con otro RabbitMQ o Mosquitto del computador
+    ports:
+      - "15673:15672"  # panel web de RabbitMQ
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: semaforos
+      POSTGRES_USER: semaforos
+      POSTGRES_PASSWORD: semaforos
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U semaforos -d semaforos"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  servidor-tiempo:
+    build: ./servidor-tiempo
+    image: semaforos/servidor-tiempo:0.2.0
+    container_name: servidor-tiempo
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: admin
+      RABBIT_PASS: admin
+
+  nodo1:
+    <<: *nodo
+    container_name: nodo1
+    environment:
+      <<: *nodo-env
+      NODO_ID: 1
+    ports:
+      - "9081:8080"
+
+  nodo2:
+    <<: *nodo
+    container_name: nodo2
+    environment:
+      <<: *nodo-env
+      NODO_ID: 2
+    ports:
+      - "9082:8080"
+
+  nodo3:
+    <<: *nodo
+    container_name: nodo3
+    environment:
+      <<: *nodo-env
+      NODO_ID: 3
+    ports:
+      - "9083:8080"
+
+  nodo4:
+    <<: *nodo
+    container_name: nodo4
+    environment:
+      <<: *nodo-env
+      NODO_ID: 4
+    ports:
+      - "9084:8080"
+
+  servicio-monitor:
+    build: ./servicio-monitor
+    image: semaforos/servicio-monitor:0.2.0
+    container_name: servicio-monitor
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: admin
+      RABBIT_PASS: admin
+      DB_URL: jdbc:postgresql://postgres:5432/semaforos
+      DB_USER: semaforos
+      DB_PASS: semaforos
+      NODOS: "1,2,3,4"
+    ports:
+      - "9080:8080"    # panel de monitoreo
+
+  simulador-sensores:
+    build: ./simulador-sensores
+    image: semaforos/simulador-sensores:0.2.0
+    container_name: simulador-sensores
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      MQTT_URL: mqtt://rabbitmq:1883
+      MQTT_USER: admin
+      MQTT_PASS: admin
+      NODOS: "1,2,3,4"

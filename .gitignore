@@ -1,0 +1,16 @@
+# compilados de Maven
+target/
+
+# dependencias de Node
+node_modules/
+
+# salidas de las pruebas en memoria
+pruebas/out/
+pruebas/resultado-prueba-algoritmos.txt
+
+# archivos del editor y del sistema
+.vscode/
+.idea/
+*.iml
+.DS_Store
+~$*.docx

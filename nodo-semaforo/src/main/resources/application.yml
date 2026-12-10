@@ -1,0 +1,24 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: nodo-semaforo
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    port: 5672
+    username: ${RABBIT_USER:admin}
+    password: ${RABBIT_PASS:admin}
+
+nodo:
+  id: ${NODO_ID:1}
+  # ids de todas las intersecciones del sistema, separados por coma
+  lista: ${NODOS:1,2,3,4}
+  # bully | anillo: algoritmo que se usa cuando se detecta la caída del coordinador
+  modo-eleccion: ${MODO_ELECCION:bully}
+  # berkeley | cristian: algoritmo que corre cada 30 s para corregir los relojes físicos
+  modo-reloj: ${MODO_RELOJ:berkeley}
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level %msg%n"
